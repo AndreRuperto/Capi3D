@@ -1,26 +1,38 @@
 {
   "name": "capi3d",
   "version": "1.0.0",
+  "type": "module",
   "scripts": {
     "prebuild": "npm install --force",
-    "clean": "node clean-cache.js",
+    "clean": "node clean-cache.cjs",
     "start": "npm run clean && parcel serve ./src/index.html",
     "prod": "npm run clean && parcel build ./src/index.html && npx serve dist",
-    "build": "npm run clean && parcel build ./src/index.html --no-cache --no-source-maps && node copy-ads.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "npm run clean && parcel build ./src/index.html --no-cache --no-source-maps && node copy-ads.cjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src/",
+    "format": "prettier --write src/",
+    "format:check": "prettier --check src/"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@parcel/packager-raw-url": "^2.13.3",
     "autoprefixer": "^10.4.21",
     "buffer": "^6.0.3",
     "daisyui": "^5.0.3",
+    "eslint": "^10.0.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.3.0",
+    "jsdom": "^28.1.0",
     "parcel": "^2.13.3",
     "postcss": "^8.5.3",
-    "tailwindcss": "^4.0.13"
+    "prettier": "^3.8.1",
+    "tailwindcss": "^4.0.13",
+    "vitest": "^4.0.18"
   },
   "dependencies": {
     "@parcel/transformer-jsonld": "^2.13.3",

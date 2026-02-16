@@ -6,77 +6,108 @@ import capivaraSamuraiModelUrl from 'url:../../assets/modelos3D/capivaraSamurai.
 import capivaraOculosModelUrl from 'url:../../assets/modelos3D/capivaraOculos.glb';
 import capivaraAristocrataModelUrl from 'url:../../assets/modelos3D/capivaraAristocrata.glb';
 
-import { 
-    createTreesPool, 
-    addWorldTreesWithSafeZone, 
-    addPathTree, 
+import {
+    createTreesPool,
+    addWorldTreesWithSafeZone,
+    addPathTree,
     treesInPath,
     treesPool,
-} from './trees'
+} from './trees.js';
 
-var sceneWidth;
-var sceneHeight;
-var camera;
-var scene;
-var renderer;
-var sun;
-export var rollingGroundSphere;
-export var capivara;
-var releaseInterval = 0.8;
-var mixer;
-var rollingSpeedInitial = 0.003
-var rollingSpeed=rollingSpeedInitial;
-export var worldRadius=26;
-export var sphericalHelper;
-export var pathAngleValues;
-var heroBaseY=2;
-var bounceValue=0.1;
-var gravity=0.005;
-var leftLane=-1;
-var rightLane=1;
-var middleLane=0;
-var currentLane=middleLane;
-var clock;
-var jumping;
-var particleGeometry;
-var particleCount=20;
-var explosionPower =1.06;
-var particles;
-var scoreText;
-var score;
-var hasCollided;
-var cameraInterval;
-var currentSkyIndex = 0;
-var transitions = [];
-var currentSkyIndex = 0;
-var transitionIndex = 0;
+import gameState from './gameState.js';
 
+import {
+    initControls,
+    enableControls,
+    disableControls,
+    getBindings,
+    getKeyDisplayName,
+    startRebind,
+    isRebinding,
+    resetBindings,
+} from './controls.js';
+
+import {
+    MIDDLE_LANE,
+    WORLD_RADIUS,
+    HERO_BASE_Y,
+    GRAVITY,
+    COLLISION_DISTANCE,
+    INITIAL_ROLLING_SPEED,
+    PARTICLE_COUNT,
+    EXPLOSION_PARTICLE_COUNT,
+    EXPLOSION_RESET_POWER,
+    EXPLOSION_MIN_POWER,
+    EXPLOSION_DECAY,
+    CAMERA_FOV,
+    CAMERA_NEAR,
+    CAMERA_FAR,
+    CAMERA_GAME_POSITION,
+    CAMERA_TRANSITION_DURATION,
+    SPHERE_SIDES,
+    SPHERE_TIERS,
+    SPHERE_MAX_HEIGHT,
+    SKY_COLORS_HEX,
+    SKY_TRANSITION_STEPS,
+    SKY_TRANSITION_START_SCORE,
+    DIFFICULTY_TIERS,
+    SCORE_INCREMENT,
+    COUNTDOWN_NUMBERS,
+    COUNTDOWN_INTERVAL_MS,
+    TREE_OUT_OF_VIEW_Z,
+    STAR_COUNT,
+    STAR_SPHERE_RADIUS,
+    FOG_DENSITY,
+    CLOUD_COUNT,
+    CLOUD_SPHERE_RADIUS,
+} from './constants.js';
+
+// Fator de interpolacao lateral (maior = mais responsivo)
+const LANE_LERP_FACTOR = 0.25;
+
+// Labels das acoes para a UI de controles
+const ACTION_LABELS = {
+    moveLeft: 'Mover Esquerda',
+    moveRight: 'Mover Direita',
+    jump: 'Pular',
+    pause: 'Pausar',
+};
+
+// Mapeamento de skins para URLs
+const SKIN_URLS = {
+    capivara: capivaraPadraoModelUrl,
+    samurai: capivaraSamuraiModelUrl,
+    oculos: capivaraOculosModelUrl,
+    aristocrata: capivaraAristocrataModelUrl,
+};
+
+// Cores do ceu como objetos THREE.Color
+const skyColors = SKY_COLORS_HEX.map(hex => new THREE.Color(hex));
+
+// Elementos do DOM
+const pauseButton = document.getElementById("pause-button");
+const countdownElement = document.getElementById("countdown");
+
+// Inicializacao
 createScene();
+initControls();
+setupControlsUI();
 
-// Quando o botão "Iniciar Jogo" for clicado, inicia o jogo
-document.getElementById("startButton").onclick = function() {
-    // Oculta o menu de início
+// Registra o callback de pausa no gameState
+gameState.onPauseToggle = togglePause;
+
+// Quando o botao "Iniciar Jogo" for clicado
+document.getElementById("startButton").onclick = function () {
     document.getElementById("gameMenu").style.display = "none";
-    mixer.timeScale = 1;
-    // Adiciona o evento de clique ao botão inicialmente
+    gameState.mixer.timeScale = 1;
     pauseButton.addEventListener("click", togglePause);
-    document.addEventListener("keydown", lidarTeclaPausar);
-    // cameraInterval = setInterval(randomCameraChange, 30000);
-
-    // Inicia a animação para mover a câmera
+    enableControls();
     animateCameraTransition();
-
-    // Inicia o jogo
     update();
 };
 
-var skyColors = [
-    new THREE.Color(0x87CEEB), // Azul claro - dia
-    new THREE.Color(0xFFA500), // Alaranjado - entardecer
-    new THREE.Color(0x000033), // Azul escuro - noite
-];
+// === Transicoes de cor do ceu ===
 
-// Gera as cores intermediárias para transições suaves
 function generateGradientColors(startColor, endColor, steps) {
     const gradient = [];
     for (let i = 0; i <= steps; i++) {
@@ -87,468 +118,597 @@ function generateGradientColors(startColor, endColor, steps) {
     return gradient;
 }
 
-// Configura as transições
-const transitionSteps = 500; // Define a quantidade de passos para suavidade
+// Configura as transicoes
 for (let i = 0; i < skyColors.length; i++) {
     const nextIndex = (i + 1) % skyColors.length;
-    transitions.push(generateGradientColors(skyColors[i], skyColors[nextIndex], transitionSteps));
+    gameState.transitions.push(
+        generateGradientColors(skyColors[i], skyColors[nextIndex], SKY_TRANSITION_STEPS)
+    );
 }
 
 function updateSkyColor(score) {
-    // Só começa as transições a partir de score 100
-    if (score < 100) {
-        renderer.setClearColor(skyColors[0], 1); // Fixa o azul claro até o score 100
-        scoreText.style.color = 'black';
+    if (score < SKY_TRANSITION_START_SCORE) {
+        gameState.renderer.setClearColor(skyColors[0], 1);
+        if (gameState.scene.fog) gameState.scene.fog.color.copy(skyColors[0]);
+        gameState.scoreText.style.color = 'black';
         return;
     }
 
-    // Calcula o índice da transição com base no score
-    const adjustedScore = score - 100; // Ajusta o score para começar as transições em 100
+    const adjustedScore = score - SKY_TRANSITION_START_SCORE;
     const transitionStart = Math.floor(adjustedScore / 100) % skyColors.length;
 
-    // Se a transição mudou, reinicia o índice da transição
-    if (transitionStart !== currentSkyIndex) {
-        currentSkyIndex = transitionStart;
-        transitionIndex = 0; // Reinicia a transição
+    if (transitionStart !== gameState.currentSkyIndex) {
+        gameState.currentSkyIndex = transitionStart;
+        gameState.transitionIndex = 0;
     }
 
-    // Aplica a cor intermediária correspondente
-    if (transitionIndex < transitions[currentSkyIndex].length) {
-        renderer.setClearColor(transitions[currentSkyIndex][transitionIndex], 1);
-        transitionIndex++; // Avança para a próxima cor intermediária
+    const currentTransition = gameState.transitions[gameState.currentSkyIndex];
+    let currentColor;
+    if (gameState.transitionIndex < currentTransition.length) {
+        currentColor = currentTransition[gameState.transitionIndex];
+        gameState.transitionIndex++;
     } else {
-        // Se a transição terminar, fixa na cor final
-        renderer.setClearColor(skyColors[(currentSkyIndex + 1) % skyColors.length], 1);
+        currentColor = skyColors[(gameState.currentSkyIndex + 1) % skyColors.length];
     }
+
+    gameState.renderer.setClearColor(currentColor, 1);
+    if (gameState.scene.fog) gameState.scene.fog.color.copy(currentColor);
 }
+
+// === Camera ===
 
 function animateCameraTransition() {
-    // Posição final desejada
-    const targetPosition = new THREE.Vector3(0, 3, 6.5); 
-    const targetLookAt = new THREE.Vector3(0, 0, 0); // Ponto de interesse
-
-    // Função de animação para mover a câmera gradualmente
-    const duration = 2; // Duração da animação em segundos
-    const startPosition = camera.position.clone(); // Posição inicial
-    const startLookAt = new THREE.Vector3().copy(camera.position); // Posição de onde a câmera está olhando (pode ser ajustado se necessário)
-    
-    let startTime = performance.now(); // Marca o tempo de início da animação
+    const targetPosition = new THREE.Vector3(
+        CAMERA_GAME_POSITION.x,
+        CAMERA_GAME_POSITION.y,
+        CAMERA_GAME_POSITION.z
+    );
+    const targetLookAt = new THREE.Vector3(0, 0, 0);
+    const startPosition = gameState.camera.position.clone();
+    const startLookAt = new THREE.Vector3().copy(gameState.camera.position);
+    const startTime = performance.now();
 
     function animate() {
-        // Calcula o tempo atual da animação
-        let elapsedTime = (performance.now() - startTime) / 1000;
+        const elapsedTime = (performance.now() - startTime) / 1000;
 
-        // Interpolação linear para a posição da câmera
-        if (elapsedTime < duration) {
-            // Atualiza a posição da câmera
-            camera.position.lerpVectors(startPosition, targetPosition, elapsedTime / duration);
-            // Atualiza o ponto para onde a câmera está olhando
-            camera.lookAt(startLookAt.lerp(targetLookAt, elapsedTime / duration));
-            requestAnimationFrame(animate); // Continua a animação
+        if (elapsedTime < CAMERA_TRANSITION_DURATION) {
+            gameState.camera.position.lerpVectors(startPosition, targetPosition, elapsedTime / CAMERA_TRANSITION_DURATION);
+            gameState.camera.lookAt(startLookAt.lerp(targetLookAt, elapsedTime / CAMERA_TRANSITION_DURATION));
+            requestAnimationFrame(animate);
         } else {
-            // Garante que a câmera esteja exatamente na posição final
-            camera.position.copy(targetPosition);
-            camera.lookAt(targetLookAt);
+            gameState.camera.position.copy(targetPosition);
+            gameState.camera.lookAt(targetLookAt);
         }
     }
 
-    animate(); // Inicia a animação
+    animate();
 }
 
-
-function createScene(){
-	hasCollided=false;
-	score=0;
-	clock=new THREE.Clock();
-	clock.start();
-	sphericalHelper = new THREE.Spherical();
-	pathAngleValues=[1.52,1.57,1.62];
-    sceneWidth=window.innerWidth;
-    sceneHeight=window.innerHeight;
-    scene = new THREE.Scene();//the 3d scene
-    camera = new THREE.PerspectiveCamera( 60, sceneWidth / sceneHeight, 0.1, 1000 );//perspective camera
-    renderer = new THREE.WebGLRenderer({alpha:true});//renderer with transparent backdrop
-    renderer.setClearColor(0x87CEEB, 1);
-    renderer.shadowMap.enabled = true;//enable shadow
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setSize( sceneWidth, sceneHeight );
-	document.body.appendChild(renderer.domElement);
-	createTreesPool();
-	addWorld();
-	addHero(capivaraPadraoModelUrl);
-	addLight();
-	addExplosion();
-	
-	camera.position.x = -0.08659074306443015;
-    camera.position.y = 2.4447632784041478;
-    camera.position.z = 3.8661441613329735;
-
-    // Alvo da câmera
-    camera.lookAt(-1.6803615076681788, 1.1622977535821688, 7.467959952579934);
-	// orbitControl = new OrbitControls( camera, renderer.domElement );//helper to rotate around in scene
-	// orbitControl.addEventListener( 'change', render );
-	
-	window.addEventListener('resize', onWindowResize, false);//resize callback
-
-	document.addEventListener('keydown', handleKeyDown);
-	
-    scoreText = document.createElement('div');
-    scoreText.style.paddingTop = '10px';
-    scoreText.style.fontSize = '20px';
-    scoreText.style.position = 'absolute';
-    scoreText.style.width = '100px'; // Certifique-se de que a largura tenha unidade
-    scoreText.style.height = '100px'; // Certifique-se de que a altura tenha unidade
-    scoreText.innerHTML = "0";
-    
-    // Centralizar horizontalmente e colocar no topo
-    scoreText.style.top = '0'; // Fica no topo da tela
-    scoreText.style.left = '50%'; // 50% da largura da tela
-
-    scoreText.style.textShadow = '1px 1px 0px white, -1px -1px 0px white, 1px -1px 0px white, -1px 1px 0px white';
-
-    document.body.appendChild(scoreText);
+function normalCameraPosition() {
+    gameState.camera.position.set(
+        CAMERA_GAME_POSITION.x,
+        CAMERA_GAME_POSITION.y,
+        CAMERA_GAME_POSITION.z
+    );
+    gameState.camera.lookAt(0, 0, 0);
 }
+
+// === Criacao da cena ===
+
+function createScene() {
+    gameState.reset();
+    gameState.clock = new THREE.Clock();
+    gameState.clock.start();
+    gameState.sphericalHelper = new THREE.Spherical();
+    gameState.sceneWidth = window.innerWidth;
+    gameState.sceneHeight = window.innerHeight;
+    gameState.scene = new THREE.Scene();
+    gameState.camera = new THREE.PerspectiveCamera(
+        CAMERA_FOV,
+        gameState.sceneWidth / gameState.sceneHeight,
+        CAMERA_NEAR,
+        CAMERA_FAR
+    );
+    gameState.renderer = new THREE.WebGLRenderer({ alpha: true });
+    gameState.renderer.setClearColor(SKY_COLORS_HEX[0], 1);
+    gameState.renderer.shadowMap.enabled = true;
+    gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    gameState.renderer.setSize(gameState.sceneWidth, gameState.sceneHeight);
+    gameState.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    gameState.renderer.toneMappingExposure = 1.1;
+    document.body.appendChild(gameState.renderer.domElement);
+
+    // Neblina atmosferica
+    gameState.scene.fog = new THREE.FogExp2(SKY_COLORS_HEX[0], FOG_DENSITY);
+
+    createTreesPool();
+    addWorld();
+    addHero(capivaraPadraoModelUrl);
+    addLight();
+    addClouds();
+    addSunDisc();
+    addStars();
+    addExplosion();
+
+    gameState.camera.position.set(-0.08659074306443015, 2.4447632784041478, 3.8661441613329735);
+    gameState.camera.lookAt(-1.6803615076681788, 1.1622977535821688, 7.467959952579934);
+
+    window.addEventListener('resize', onWindowResize, false);
+
+    // Score UI
+    gameState.scoreText = document.createElement('div');
+    gameState.scoreText.style.cssText =
+        'padding-top:10px;font-size:20px;position:absolute;width:100px;height:100px;top:0;left:50%;' +
+        'text-shadow:1px 1px 0px white,-1px -1px 0px white,1px -1px 0px white,-1px 1px 0px white;';
+    gameState.scoreText.innerHTML = "0";
+    document.body.appendChild(gameState.scoreText);
+}
+
+// === Explosao ===
 
 function addExplosion() {
-    var particleCount = 1000; // Defina o número de partículas, caso não tenha sido definido
-    particleGeometry = new THREE.BufferGeometry();
-    var positions = new Float32Array(particleCount * 3);  // Array de 3 componentes para cada partícula (x, y, z)
+    gameState.particleGeometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(EXPLOSION_PARTICLE_COUNT * 3);
 
-    // Preenche o array de posições com as partículas (em um ponto inicial, por exemplo)
-    for (var i = 0; i < particleCount; i++) {
-        var x = Math.random() * 2 - 1;  // Posição aleatória em x
-        var y = Math.random() * 2 - 1;  // Posição aleatória em y
-        var z = Math.random() * 2 - 1;  // Posição aleatória em z
-        positions[i * 3] = x;
-        positions[i * 3 + 1] = y;
-        positions[i * 3 + 2] = z;
+    for (let i = 0; i < EXPLOSION_PARTICLE_COUNT; i++) {
+        positions[i * 3] = Math.random() * 2 - 1;
+        positions[i * 3 + 1] = Math.random() * 2 - 1;
+        positions[i * 3 + 2] = Math.random() * 2 - 1;
     }
 
-    // Define o atributo de posição usando o array
-    particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    gameState.particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-    var pMaterial = new THREE.PointsMaterial({
-        color: 0xfffafa,
-        size: 0.2
-    });
-
-    // Cria o objeto de partículas
-    particles = new THREE.Points(particleGeometry, pMaterial);
-    scene.add(particles);
-    particles.visible = false;
+    const pMaterial = new THREE.PointsMaterial({ color: 0xfffafa, size: 0.2 });
+    gameState.particles = new THREE.Points(gameState.particleGeometry, pMaterial);
+    gameState.scene.add(gameState.particles);
+    gameState.particles.visible = false;
 }
 
-function handleKeyDown(keyEvent) {
-    let validMove = true;
+function doExplosionLogic() {
+    if (!gameState.particles.visible) return;
 
-    if (keyEvent.keyCode === 37 || keyEvent.keyCode === 65) { // Esquerda (seta ou A)
-        if (currentLane === middleLane) {
-            currentLane = leftLane;
-        } else if (currentLane === rightLane) {
-            currentLane = middleLane;
-        } else {
-            validMove = false;
-        }
-    } else if (keyEvent.keyCode === 39 || keyEvent.keyCode === 68) { // Direita (seta ou D)
-        if (currentLane === middleLane) {
-            currentLane = rightLane;
-        } else if (currentLane === leftLane) {
-            currentLane = middleLane;
-        } else {
-            validMove = false;
-        }
-    } else if (keyEvent.keyCode === 38 || keyEvent.keyCode === 87) { // Pulo (seta para cima ou W)
-        if (jumping) return; // Impede de iniciar novo pulo durante pulo
-        bounceValue = 0.1; // Valor ajustado para um pulo mais alto
-        jumping = true;
-        validMove = false;
+    const positions = gameState.particleGeometry.attributes.position.array;
+    for (let i = 0; i < PARTICLE_COUNT * 3; i += 3) {
+        positions[i] *= gameState.explosionPower;
+        positions[i + 1] *= gameState.explosionPower;
+        positions[i + 2] *= gameState.explosionPower;
     }
+
+    if (gameState.explosionPower > EXPLOSION_MIN_POWER) {
+        gameState.explosionPower -= EXPLOSION_DECAY;
+    } else {
+        gameState.particles.visible = false;
+    }
+
+    gameState.particleGeometry.attributes.position.needsUpdate = true;
 }
 
-// Função que controla o pulo e a suavização do movimento
+function explode() {
+    gameState.particles.position.set(gameState.capivara.position.x, 2, 4.8);
+
+    const positions = [];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        positions.push(
+            -0.2 + Math.random() * 0.4,
+            -0.2 + Math.random() * 0.4,
+            -0.2 + Math.random() * 0.4
+        );
+    }
+
+    gameState.particleGeometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(positions, 3)
+    );
+    gameState.explosionPower = EXPLOSION_RESET_POWER;
+    gameState.particles.visible = true;
+}
+
+// === Pulo ===
+
 function updateJump() {
-    if (jumping) {
-        capivara.position.y += bounceValue;
-        bounceValue -= gravity; // Simula a gravidade
+    if (!gameState.jumping) return;
 
-        // Verifica se a capivara está no chão novamente
-        if (capivara.position.y <= heroBaseY) {
-            capivara.position.y = heroBaseY;
-            jumping = false;
-            bounceValue = 0;
-        }
+    gameState.capivara.position.y += gameState.bounceValue;
+    gameState.bounceValue -= GRAVITY;
+
+    if (gameState.capivara.position.y <= HERO_BASE_Y) {
+        gameState.capivara.position.y = HERO_BASE_Y;
+        gameState.jumping = false;
+        gameState.bounceValue = 0;
     }
 }
 
-// Adicione as luzes uma única vez
-const light = new THREE.AmbientLight(0xffffff, 1);
-scene.add(light); 
+// === Luzes ===
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-directionalLight.position.set(5, 5, 5).normalize(); 
-scene.add(directionalLight);
+function addLight() {
+    // Luz hemisferica: ceu azulado + chao verde escuro
+    const hemisphereLight = new THREE.HemisphereLight(0x8EC8E8, 0x3A5F0B, 0.6);
+    gameState.scene.add(hemisphereLight);
 
-// Variáveis de controle de animação
-// Função para adicionar o modelo
+    // Ambiente geral suave
+    const ambientLight = new THREE.AmbientLight(0xFFF5E6, 0.4);
+    gameState.scene.add(ambientLight);
+
+    // Sol principal - luz dourada quente
+    gameState.sun = new THREE.DirectionalLight(0xFFE4B5, 2.5);
+    gameState.sun.position.set(12, 8, -7);
+    gameState.sun.castShadow = true;
+    gameState.scene.add(gameState.sun);
+
+    gameState.sun.shadow.mapSize.width = 2048;
+    gameState.sun.shadow.mapSize.height = 2048;
+    gameState.sun.shadow.camera.near = 0.5;
+    gameState.sun.shadow.camera.far = 50;
+    gameState.sun.shadow.camera.left = -10;
+    gameState.sun.shadow.camera.right = 10;
+    gameState.sun.shadow.camera.top = 10;
+    gameState.sun.shadow.camera.bottom = -10;
+    gameState.sun.shadow.bias = -0.005;
+
+    // Luz de preenchimento (fill light) - azulada, do lado oposto
+    const fillLight = new THREE.DirectionalLight(0xB0D4F1, 0.8);
+    fillLight.position.set(-8, 4, 5).normalize();
+    gameState.scene.add(fillLight);
+}
+
+// === Nuvens ===
+
+function createCloudPuff() {
+    const geometry = new THREE.SphereGeometry(1, 7, 5);
+    const material = new THREE.MeshStandardMaterial({
+        color: 0xFFFFFF,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.85,
+    });
+    return new THREE.Mesh(geometry, material);
+}
+
+function createCloud() {
+    const cloud = new THREE.Group();
+    const puffCount = 3 + Math.floor(Math.random() * 3);
+
+    for (let i = 0; i < puffCount; i++) {
+        const puff = createCloudPuff();
+        const scale = 0.6 + Math.random() * 0.8;
+        puff.scale.set(scale * 1.5, scale * 0.6, scale);
+        puff.position.set(
+            (i - puffCount / 2) * 1.2 + Math.random() * 0.5,
+            Math.random() * 0.3,
+            Math.random() * 0.5
+        );
+        cloud.add(puff);
+    }
+
+    return cloud;
+}
+
+function addClouds() {
+    for (let i = 0; i < CLOUD_COUNT; i++) {
+        const cloud = createCloud();
+        const angle = (i / CLOUD_COUNT) * Math.PI * 2;
+        const radius = CLOUD_SPHERE_RADIUS + Math.random() * 20;
+        const height = 25 + Math.random() * 35;
+
+        cloud.position.set(
+            Math.cos(angle) * radius,
+            height,
+            Math.sin(angle) * radius
+        );
+
+        cloud.rotation.y = Math.random() * Math.PI;
+        const cloudScale = 3 + Math.random() * 4;
+        cloud.scale.set(cloudScale, cloudScale * 0.5, cloudScale);
+        cloud.lookAt(0, cloud.position.y, 0);
+
+        gameState.scene.add(cloud);
+    }
+}
+
+// === Sol visual ===
+
+function addSunDisc() {
+    const sunGeometry = new THREE.SphereGeometry(5, 16, 16);
+    const sunMaterial = new THREE.MeshBasicMaterial({
+        color: 0xFFF4CC,
+    });
+    const sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
+    sunMesh.position.set(70, 40, -50);
+    gameState.scene.add(sunMesh);
+
+    // Halo em volta do sol
+    const haloGeometry = new THREE.SphereGeometry(8, 16, 16);
+    const haloMaterial = new THREE.MeshBasicMaterial({
+        color: 0xFFE8A0,
+        transparent: true,
+        opacity: 0.3,
+    });
+    const halo = new THREE.Mesh(haloGeometry, haloMaterial);
+    halo.position.copy(sunMesh.position);
+    gameState.scene.add(halo);
+}
+
+// === Estrelas ===
+
+function addStars() {
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(STAR_COUNT * 3);
+    const sizes = new Float32Array(STAR_COUNT);
+
+    for (let i = 0; i < STAR_COUNT; i++) {
+        // Distribui estrelas na metade superior de uma esfera
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.45; // Apenas acima do horizonte
+        const r = STAR_SPHERE_RADIUS;
+
+        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = r * Math.cos(phi); // Sempre positivo (acima)
+        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+        sizes[i] = 0.5 + Math.random() * 1.5;
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+    gameState.starsMaterial = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 1.2,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0,
+    });
+
+    gameState.stars = new THREE.Points(geometry, gameState.starsMaterial);
+    gameState.scene.add(gameState.stars);
+}
+
+function updateStarsOpacity(score) {
+    if (!gameState.starsMaterial) return;
+
+    if (score < SKY_TRANSITION_START_SCORE) {
+        gameState.starsMaterial.opacity = 0;
+        return;
+    }
+
+    const skyIndex = gameState.currentSkyIndex;
+    const progress = gameState.transitionIndex / SKY_TRANSITION_STEPS;
+
+    // skyColors: [blue(0), orange(1), night(2)]
+    // transition 0: blue → orange  => sem estrelas
+    // transition 1: orange → night => fade in
+    // transition 2: night → blue   => fade out
+    if (skyIndex === 1) {
+        gameState.starsMaterial.opacity = progress;
+    } else if (skyIndex === 2) {
+        gameState.starsMaterial.opacity = 1 - progress;
+    } else {
+        gameState.starsMaterial.opacity = 0;
+    }
+}
+
+// === Heroi ===
+
 function addHero(modelUrl) {
-    const loader = new GLTFLoader(); 
-    
-    loader.load(modelUrl, function (gltf) { 
-        // Se já houver um modelo, remova-o antes de carregar o novo
-        if (capivara) {
-            scene.remove(capivara);
-            capivara = null;  // Limpa a variável
+    const loader = new GLTFLoader();
+
+    loader.load(modelUrl, function (gltf) {
+        if (gameState.capivara) {
+            gameState.scene.remove(gameState.capivara);
+            gameState.capivara = null;
         }
-        
-        capivara = gltf.scene; // Atribui o modelo carregado à variável capivara
-        
-        // Se houver animações, crie ou reinicie o mixer
-        if (gltf.animations && gltf.animations.length) { 
-            if (mixer) {
-                mixer.stopAllAction(); // Interrompe as animações anteriores
+
+        gameState.capivara = gltf.scene;
+
+        if (gltf.animations && gltf.animations.length) {
+            if (gameState.mixer) {
+                gameState.mixer.stopAllAction();
             }
-            mixer = new THREE.AnimationMixer(capivara);
-            gltf.animations.forEach((clip) => { 
-                mixer.clipAction(clip).play(); 
-            }); 
-            mixer.timeScale = 0;
+            gameState.mixer = new THREE.AnimationMixer(gameState.capivara);
+            gltf.animations.forEach((clip) => {
+                gameState.mixer.clipAction(clip).play();
+            });
+            gameState.mixer.timeScale = 0;
         }
-        
-        capivara.scale.set(0.2, 0.2, 0.2);
-        capivara.position.set(0, 2, 5);
-        capivara.rotation.y = Math.PI;
-        scene.add(capivara);
-    }, undefined, function (error) { 
-        console.error(error); 
+
+        gameState.capivara.scale.set(0.2, 0.2, 0.2);
+        gameState.capivara.position.set(0, 2, 5);
+        gameState.capivara.rotation.y = Math.PI;
+        gameState.scene.add(gameState.capivara);
+    }, undefined, function (error) {
+        console.error('Erro ao carregar modelo:', error);
     });
 }
 
-// Função de animação (chamada no loop de renderização)
-function animate() { 
-    requestAnimationFrame(animate);
+// Loop de animacao do menu
+function menuAnimate() {
+    requestAnimationFrame(menuAnimate);
+    if (gameState.mixer) {
+        gameState.mixer.update(gameState.clock.getDelta());
+    }
+    gameState.renderer.render(gameState.scene, gameState.camera);
+}
+menuAnimate();
 
-    // Atualiza o mixer de animação
-    if (mixer) { 
-        mixer.update(clock.getDelta());  // Atualiza a animação com base no deltaTime
+// === Handlers de skin (data-driven) ===
+
+Object.entries(SKIN_URLS).forEach(([skinClass, modelUrl]) => {
+    document.querySelectorAll(`.${skinClass}`).forEach(button => {
+        button.addEventListener("click", () => addHero(modelUrl));
+    });
+});
+
+// === Mundo ===
+
+function createGrassTexture() {
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // Base verde rica
+    ctx.fillStyle = '#3D6B1E';
+    ctx.fillRect(0, 0, size, size);
+
+    // Camada de variacao escura (terra)
+    for (let i = 0; i < 200; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = Math.random() * 25 + 8;
+        ctx.fillStyle = `rgba(${Math.floor(Math.random() * 20 + 35)}, ${Math.floor(Math.random() * 25 + 50)}, ${Math.floor(Math.random() * 10 + 5)}, 0.25)`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, r * 0.7, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
     }
 
-    // Renderiza o cenário
-    renderer.render(scene, camera); 
+    // Manchas claras (sol batendo)
+    for (let i = 0; i < 100; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = Math.random() * 20 + 5;
+        ctx.fillStyle = `rgba(${Math.floor(Math.random() * 20 + 80)}, ${Math.floor(Math.random() * 30 + 130)}, ${Math.floor(Math.random() * 10 + 20)}, 0.15)`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, r, r * 0.5, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Folhas de grama (mais densas e variadas)
+    for (let i = 0; i < 8000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const h = Math.random() * 14 + 3;
+        const brightness = Math.random();
+        const r = Math.floor(30 + brightness * 40);
+        const g = Math.floor(70 + brightness * 80);
+        const b = Math.floor(5 + brightness * 15);
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.5 + brightness * 0.3})`;
+        ctx.lineWidth = Math.random() * 1.5 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        const bend = (Math.random() - 0.5) * 4;
+        ctx.quadraticCurveTo(x + bend * 0.5, y - h * 0.5, x + bend, y - h);
+        ctx.stroke();
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(10, 10);
+    return texture;
 }
-
-// Inicia o loop de animação
-animate();
-
-// Função para lidar com o clique nos botões
-Array.from(document.getElementsByClassName("capivara")).forEach(button => {
-    button.addEventListener("click", () => {
-        addHero(capivaraPadraoModelUrl);
-    });
-});
-
-Array.from(document.getElementsByClassName("samurai")).forEach(button => {
-    button.addEventListener("click", () => {
-        addHero(capivaraSamuraiModelUrl);
-    });
-});
-
-Array.from(document.getElementsByClassName("oculos")).forEach(button => {
-    button.addEventListener("click", () => {
-        addHero(capivaraOculosModelUrl);
-    });
-});
-
-Array.from(document.getElementsByClassName("aristocrata")).forEach(button => {
-    button.addEventListener("click", () => {
-        addHero(capivaraAristocrataModelUrl);
-    });
-});
-
 
 function addWorld() {
-    var sides = 40;
-    var tiers = 40;
-    var sphereGeometry = new THREE.SphereGeometry(worldRadius, sides, tiers);
-    var sphereMaterial = new THREE.MeshStandardMaterial({ color: 0x556B2F, flatShading: true });
+    const sphereGeometry = new THREE.SphereGeometry(WORLD_RADIUS, SPHERE_SIDES, SPHERE_TIERS);
+    const grassTexture = createGrassTexture();
+    const sphereMaterial = new THREE.MeshStandardMaterial({
+        map: grassTexture,
+        color: 0x7BAA40,
+        roughness: 0.9,
+        metalness: 0.0,
+    });
 
-    var vertexIndex;
-    var vertexVector = new THREE.Vector3();
-    var nextVertexVector = new THREE.Vector3();
-    var firstVertexVector = new THREE.Vector3();
-    var offset = new THREE.Vector3();
-    var currentTier = 1;
-    var lerpValue = (Math.random() * 0.5) + 0.25;
-    var heightValue;
-    var maxHeight = 0.07;
-    
-    // Acessando o array de posições diretamente no BufferGeometry
-    var positions = sphereGeometry.attributes.position.array;
-    
-    for (var j = 1; j < tiers - 2; j++) {
-        currentTier = j;
-        for (var i = 0; i < sides; i++) {
-            vertexIndex = (currentTier * sides) + 1;
+    const vertexVector = new THREE.Vector3();
+    const nextVertexVector = new THREE.Vector3();
+    let firstVertexVector = new THREE.Vector3();
+    const offset = new THREE.Vector3();
+    const positions = sphereGeometry.attributes.position.array;
 
-            // Calculando o índice do vértice no array de posições
-            var index = (i + vertexIndex) * 3;  // Multiplicamos por 3 porque cada vértice tem 3 componentes: x, y, z
+    for (let j = 1; j < SPHERE_TIERS - 2; j++) {
+        for (let i = 0; i < SPHERE_SIDES; i++) {
+            const vertexIndex = (j * SPHERE_SIDES) + 1;
+            const index = (i + vertexIndex) * 3;
             vertexVector.set(positions[index], positions[index + 1], positions[index + 2]);
 
             if (j % 2 !== 0) {
-                if (i == 0) {
+                if (i === 0) {
                     firstVertexVector = vertexVector.clone();
                 }
-                // Calculando o próximo vértice
-                var nextIndex = ((i + 1) % sides + vertexIndex) * 3;
+                const nextIndex = ((i + 1) % SPHERE_SIDES + vertexIndex) * 3;
                 nextVertexVector.set(positions[nextIndex], positions[nextIndex + 1], positions[nextIndex + 2]);
-                
-                if (i == sides - 1) {
-                    nextVertexVector = firstVertexVector;
+
+                if (i === SPHERE_SIDES - 1) {
+                    nextVertexVector.copy(firstVertexVector);
                 }
-                
-                // Aplicando a interpolação entre os vértices
-                lerpValue = (Math.random() * (0.75 - 0.25)) + 0.25;
+
+                const lerpValue = (Math.random() * (0.75 - 0.25)) + 0.25;
                 vertexVector.lerp(nextVertexVector, lerpValue);
             }
-            
-            heightValue = (Math.random() * maxHeight) - (maxHeight / 2);
-            offset = vertexVector.clone().normalize().multiplyScalar(heightValue);
 
-            // Atualizando o vértice no array de posições
+            const heightValue = (Math.random() * SPHERE_MAX_HEIGHT) - (SPHERE_MAX_HEIGHT / 2);
+            offset.copy(vertexVector).normalize().multiplyScalar(heightValue);
+
             positions[index] += offset.x;
             positions[index + 1] += offset.y;
             positions[index + 2] += offset.z;
         }
     }
 
-    // Marcar a atualização das posições
     sphereGeometry.attributes.position.needsUpdate = true;
 
-    // Criando a esfera com as modificações
-    rollingGroundSphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
-    
-    // Habilitar o recebimento de sombra
-    rollingGroundSphere.receiveShadow = true;
-    rollingGroundSphere.castShadow = true;  // Garantir que a esfera projete sombras
+    gameState.rollingGroundSphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+    gameState.rollingGroundSphere.receiveShadow = true;
+    gameState.rollingGroundSphere.castShadow = true;
+    gameState.rollingGroundSphere.rotation.z = -Math.PI / 2;
+    gameState.scene.add(gameState.rollingGroundSphere);
 
-    rollingGroundSphere.rotation.z = -Math.PI / 2;
-    scene.add(rollingGroundSphere);
+    gameState.rollingGroundSphere.position.y = -24;
+    gameState.rollingGroundSphere.position.z = 2;
 
-    rollingGroundSphere.position.y = -24;
-    rollingGroundSphere.position.z = 2;
-
-    // Verificar se as sombras estão habilitadas corretamente antes de tentar modificar as configurações
-    if (rollingGroundSphere.castShadow) {
-        if (rollingGroundSphere.shadow) {
-            rollingGroundSphere.shadow.mapSize.width = 1024;  // Aumentando a resolução do mapa de sombra
-            rollingGroundSphere.shadow.mapSize.height = 1024; // Aumentando a resolução do mapa de sombra
-            rollingGroundSphere.shadow.bias = -0.001;  // Ajustando o viés para evitar artefatos de sombra
-        }
-    }
-
-    // Adicionando árvores ao mundo com uma zona segura
     addWorldTreesWithSafeZone();
 }
 
-function addLight() {
-    // Luz hemisférica (mais suave, como uma luz ambiente)
-    var hemisphereLight = new THREE.HemisphereLight(0xfffafa, 0x000000, 0.9);
-    scene.add(hemisphereLight);
+// === Dificuldade ===
 
-    // Luz direcional (simulando o sol)
-    sun = new THREE.DirectionalLight(0xcdc1c5, 3);  // Aumentei a intensidade da luz para tornar as sombras mais fortes
-    sun.position.set(12, 6, -7);
-    sun.castShadow = true;
-    scene.add(sun);
-
-    // Ajustes de sombra para a luz direcional
-    sun.shadow.mapSize.width = 2048;  // Aumentando a resolução das sombras para 2048x2048
-    sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 0.5;  // Ajustando a distância da câmera de sombras
-    sun.shadow.camera.far = 50;
-    sun.shadow.camera.left = -10;   // Ajuste da câmera de sombra
-    sun.shadow.camera.right = 10;
-    sun.shadow.camera.top = 10;
-    sun.shadow.camera.bottom = -10;
-
-    // Ajuste de viés para evitar artefatos
-    sun.shadow.bias = -0.005;  // Ajuste de viés mais negativo para maior intensidade e menor artefato
-
-    // Luz ambiente para melhorar a definição das sombras
-    var ambientLight = new THREE.AmbientLight(0x404040, 0.5);  // Luz ambiente suave
-    scene.add(ambientLight);
+function updateDifficulty() {
+    for (const tier of DIFFICULTY_TIERS) {
+        if (gameState.score > tier.score) {
+            gameState.rollingSpeed = tier.speed;
+            if (tier.interval !== undefined) {
+                gameState.releaseInterval = tier.interval;
+            }
+        }
+    }
 }
 
-function normalCameraPosition() {
-    camera.position.z = 6.5;
-	camera.position.y = 3;
-	camera.position.x = 0;
-
-    camera.lookAt(0, 0, 0);
-}
+// === Game Loop ===
 
 function update() {
-    if (!capivara) {
+    if (!gameState.capivara) {
         requestAnimationFrame(update);
         return;
     }
 
-    if (hasCollided) {
+    if (gameState.hasCollided) {
         stopGame();
         return;
     }
 
-    if (isPaused) {
-        // Lógica de pausa: interrompe animações ou lógica do jogo
-        mixer.timeScale = 0;
-        clearInterval(cameraInterval);
+    if (gameState.isPaused) {
+        gameState.mixer.timeScale = 0;
         return;
-    } else {
-        mixer.timeScale = 1;// Certifique-se de que `animate` seja a função principal do loop
     }
 
-    if (score > 50) {
-        rollingSpeed = 0.0035;
-        releaseInterval = 0.6;
-    }
-    if  (score > 150) {
-        rollingSpeed = 0.004;
-        releaseInterval = 0.5;
-    }
-    if (score > 300) {
-        rollingSpeed = 0.0045;
-        releaseInterval = 0.4;
-    }
-    if (score > 500) {
-        rollingSpeed = 0.005;
-        releaseInterval = 0.3;
-    }
-    if (score > 700) {
-        rollingSpeed = 0.0055;
-    }
-    if (score > 900) {
-        rollingSpeed = 0.006;
-    }
-    if (score > 1100) {
-        rollingSpeed = 0.0065;
-    }
+    gameState.mixer.timeScale = 1;
 
-    rollingGroundSphere.rotation.x += rollingSpeed;
+    updateDifficulty();
 
-    updateSkyColor(score);
+    gameState.rollingGroundSphere.rotation.x += gameState.rollingSpeed;
 
-    // Atualize o pulo
+    updateSkyColor(gameState.score);
+    updateStarsOpacity(gameState.score);
     updateJump();
 
-    // Atualize o movimento lateral sem afetar o pulo
-    capivara.position.x += (currentLane - capivara.position.x) * 0.1;
+    // Movimento lateral mais responsivo (0.25 em vez de 0.1)
+    gameState.capivara.position.x += (gameState.currentLane - gameState.capivara.position.x) * LANE_LERP_FACTOR;
 
-    if (clock.getElapsedTime() > releaseInterval) {
-        clock.start();
+    if (gameState.clock.getElapsedTime() > gameState.releaseInterval) {
+        gameState.clock.start();
         addPathTree();
-        if (!hasCollided) {
-            score += 2;
-            scoreText.innerHTML = score.toString();
-        }        
+        if (!gameState.hasCollided) {
+            gameState.score += SCORE_INCREMENT;
+            gameState.scoreText.innerHTML = gameState.score.toString();
+        }
     }
 
     doTreeLogic();
@@ -557,193 +717,195 @@ function update() {
     requestAnimationFrame(update);
 }
 
-function doExplosionLogic() {
-    if (!particles.visible) return;
-
-    const positions = particleGeometry.attributes.position.array;
-    for (let i = 0; i < particleCount * 3; i += 3) {
-        positions[i] *= explosionPower;     // Multiplica x pelo explosionPower
-        positions[i + 1] *= explosionPower; // Multiplica y pelo explosionPower
-        positions[i + 2] *= explosionPower; // Multiplica z pelo explosionPower
-    }
-
-    // Reduz gradualmente o power da explosão
-    if (explosionPower > 1.005) {
-        explosionPower -= 0.001;
-    } else {
-        particles.visible = false;
-    }
-
-    // Marca as posições como atualizadas
-    particleGeometry.attributes.position.needsUpdate = true;
-}
-
-function explode() {
-    // Define a posição inicial das partículas
-    particles.position.set(capivara.position.x, 2, 4.8);
-
-    const positions = [];
-    for (let i = 0; i < particleCount; i++) {
-        const x = -0.2 + Math.random() * 0.4;
-        const y = -0.2 + Math.random() * 0.4;
-        const z = -0.2 + Math.random() * 0.4;
-        positions.push(x, y, z);
-    }
-
-    // Atualiza as posições no BufferGeometry
-    particleGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    
-    explosionPower = 1.07;
-    particles.visible = true;
-}
-
-function render(){
-    renderer.render(scene, camera);//draw
+function render() {
+    gameState.renderer.render(gameState.scene, gameState.camera);
 }
 
 function onWindowResize() {
-	//resize & align
-	sceneHeight = window.innerHeight;
-	sceneWidth = window.innerWidth;
-	renderer.setSize(sceneWidth, sceneHeight);
-	camera.aspect = sceneWidth/sceneHeight;
-	camera.updateProjectionMatrix();
+    gameState.sceneHeight = window.innerHeight;
+    gameState.sceneWidth = window.innerWidth;
+    gameState.renderer.setSize(gameState.sceneWidth, gameState.sceneHeight);
+    gameState.camera.aspect = gameState.sceneWidth / gameState.sceneHeight;
+    gameState.camera.updateProjectionMatrix();
 }
 
-function lidarTeclaReiniciar(event) {
-    const tecla = event.key.toLowerCase();
+// === Pausa ===
 
-    if (tecla === "enter") {
-        restartGame();
+function togglePause() {
+    if (isRebinding()) return;
+
+    pauseButton.classList.remove('playing');
+    pauseButton.classList.add('paused');
+    gameState.isPaused = !gameState.isPaused;
+
+    if (gameState.isPaused) {
+        disableControls();
+    } else {
+        // Despausando: inicia countdown
+        pauseButton.removeEventListener("click", togglePause);
+        disableControls();
+        startCountdown(() => {
+            gameState.isPaused = false;
+            enableControls();
+            update();
+            pauseButton.classList.add('playing');
+            pauseButton.classList.remove('paused');
+            pauseButton.addEventListener("click", togglePause);
+        });
     }
 }
-function lidarTeclaPausar(event) {
-    const tecla = event.key.toLowerCase();
 
-    if (tecla === " ") {
-        togglePause();
-    }
+function startCountdown(callback) {
+    let index = 0;
+    countdownElement.style.display = "block";
+    countdownElement.textContent = COUNTDOWN_NUMBERS[index];
+
+    const interval = setInterval(() => {
+        index++;
+        if (index < COUNTDOWN_NUMBERS.length) {
+            countdownElement.textContent = COUNTDOWN_NUMBERS[index];
+        } else {
+            clearInterval(interval);
+            countdownElement.style.display = "none";
+            callback();
+        }
+    }, COUNTDOWN_INTERVAL_MS);
 }
+
+// === Game Over e Restart ===
 
 function stopGame() {
-    clearInterval(cameraInterval);
     explode();
-    mixer.timeScale = 0;
+    gameState.mixer.timeScale = 0;
     pauseButton.removeEventListener("click", togglePause);
+    disableControls();
 
-    let currentScore = parseInt(scoreText.innerHTML, 10) || 0;
-    let maxScore = parseInt(document.getElementById("score-maximo").innerHTML, 10) || 0;
+    const currentScore = gameState.score;
+    const maxScoreEl = document.getElementById("score-maximo");
+    const maxScore = parseInt(maxScoreEl.innerHTML, 10) || 0;
 
     if (currentScore > maxScore) {
-        document.getElementById("score-maximo").innerHTML = currentScore;
+        maxScoreEl.innerHTML = currentScore;
     }
 
-    // Exibe o menu de Game Over
     document.getElementById("gameOverMenu").style.display = "flex";
     document.getElementById("restartButton").onclick = restartGame;
-    document.addEventListener("keydown", lidarTeclaReiniciar);
-    document.removeEventListener("keydown", lidarTeclaPausar);
 }
 
 function restartGame() {
-    // cameraInterval = setInterval(randomCameraChange, 30000);
     normalCameraPosition();
-    document.removeEventListener("keydown", lidarTeclaReiniciar);
-    document.addEventListener("keydown", lidarTeclaPausar);
-    // Reinicia a posição e a pontuação
-    currentLane = middleLane;
-    score = 0; // Reseta a pontuação
-    scoreText.innerHTML = "0"; // Atualiza o texto de pontuação para zero
-    hasCollided = false;
-    rollingGroundSphere.rotation.x += 2;
-    rollingSpeed = rollingSpeedInitial
-    mixer.timeScale = 1;
-    pauseButton.addEventListener("click", togglePause);
 
-    // Esconde o menu de Game Over e reinicia o jogo
+    gameState.currentLane = MIDDLE_LANE;
+    gameState.score = 0;
+    gameState.scoreText.innerHTML = "0";
+    gameState.hasCollided = false;
+    gameState.rollingGroundSphere.rotation.x += 2;
+    gameState.rollingSpeed = INITIAL_ROLLING_SPEED;
+    gameState.currentSkyIndex = 0;
+    gameState.transitionIndex = 0;
+    gameState.renderer.setClearColor(SKY_COLORS_HEX[0], 1);
+    if (gameState.scene.fog) gameState.scene.fog.color.set(SKY_COLORS_HEX[0]);
+    if (gameState.starsMaterial) gameState.starsMaterial.opacity = 0;
+    gameState.mixer.timeScale = 1;
+    pauseButton.addEventListener("click", togglePause);
+    enableControls();
+
     document.getElementById("gameOverMenu").style.display = "none";
 
-    // Aguarda 100ms antes de chamar update
     setTimeout(() => {
         update();
     }, 100);
 }
 
-let isPaused = false;
-const pauseButton = document.getElementById("pause-button");
-const countdownElement = document.getElementById("countdown");
-
-function togglePause() {
-    document.removeEventListener('keydown', handleKeyDown);
-    pauseButton.classList.remove('playing');
-    pauseButton.classList.add('paused');
-    isPaused = !isPaused;
-
-
-    if (!isPaused) {
-        // Inicia a contagem regressiva e desativa o botão temporariamente
-        pauseButton.classList.remove('playing');
-        pauseButton.classList.add('paused');
-        pauseButton.removeEventListener("click", togglePause);
-        document.removeEventListener("keydown", lidarTeclaPausar);
-        startCountdown(() => {
-            isPaused = false;
-            update(); // Retoma o loop do jogo
-            // Reativa o botão após a contagem
-            pauseButton.classList.add('playing');
-            pauseButton.classList.remove('paused');
-            pauseButton.addEventListener("click", togglePause);
-            document.addEventListener("keydown", lidarTeclaPausar);
-            document.addEventListener('keydown', handleKeyDown);
-            });
-    }
-}
-
-function startCountdown(callback) {
-    const countdownNumbers = [3, 2, 1];
-    let index = 0;
-
-    countdownElement.style.display = "block"; // Mostra o contêiner de contagem regressiva
-    countdownElement.textContent = countdownNumbers[index];
-
-    const interval = setInterval(() => {
-        index++;
-        if (index < countdownNumbers.length) {
-            countdownElement.textContent = countdownNumbers[index];
-        } else {
-            clearInterval(interval); // Para a contagem regressiva
-            countdownElement.style.display = "none"; // Esconde o contêiner
-            callback(); // Chama o callback para retomar o jogo
-        }
-    }, 1000); // Intervalo de 1 segundo entre os números
-}
+// === Logica das arvores ===
 
 function doTreeLogic() {
-    var treePos = new THREE.Vector3();
-    var treesToRemove = [];
+    const treePos = new THREE.Vector3();
+    const treesToRemove = [];
 
-    treesInPath.forEach(function (oneTree, index) {
-        // Obtém a posição da árvore
+    treesInPath.forEach(function (oneTree) {
         treePos.setFromMatrixPosition(oneTree.matrixWorld);
 
-        // Verifica se a árvore está fora do campo de visão
-        if (treePos.z > 6 && oneTree.visible) {
-            treesToRemove.push(oneTree); // Marca para remoção
+        if (treePos.z > TREE_OUT_OF_VIEW_Z && oneTree.visible) {
+            treesToRemove.push(oneTree);
         } else if (oneTree.visible) {
-            // Verifica colisão apenas com árvores visíveis
-            if (treePos.distanceTo(capivara.position) <= 0.8) {
-                hasCollided = true;
+            if (treePos.distanceTo(gameState.capivara.position) <= COLLISION_DISTANCE) {
+                gameState.hasCollided = true;
             }
         }
     });
 
-    // Remove árvores fora do campo de visão
     treesToRemove.forEach(function (oneTree) {
-        var fromWhere = treesInPath.indexOf(oneTree);
+        const fromWhere = treesInPath.indexOf(oneTree);
         if (fromWhere > -1) {
-            treesInPath.splice(fromWhere, 1); // Remove do array
-            treesPool.push(oneTree); // Adiciona de volta ao pool
-            oneTree.visible = false; // Torna invisível
+            treesInPath.splice(fromWhere, 1);
+            treesPool.push(oneTree);
+            oneTree.visible = false;
         }
     });
 }
+
+// === UI de configuracao de controles ===
+
+function setupControlsUI() {
+    // Renderiza os botoes de configuracao nos menus
+    document.querySelectorAll('.controls-config').forEach(container => {
+        renderControlsButtons(container);
+    });
+
+    // Botao de reset
+    document.querySelectorAll('.reset-controls-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            resetBindings();
+            document.querySelectorAll('.controls-config').forEach(container => {
+                renderControlsButtons(container);
+            });
+        });
+    });
+}
+
+function renderControlsButtons(container) {
+    container.innerHTML = '';
+    const bindings = getBindings();
+
+    for (const [action, keys] of Object.entries(bindings)) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 py-1';
+
+        const label = document.createElement('span');
+        label.className = 'text-sm';
+        label.textContent = ACTION_LABELS[action] || action;
+
+        const keysContainer = document.createElement('div');
+        keysContainer.className = 'flex gap-1';
+
+        keys.forEach((key, slotIndex) => {
+            const keyBtn = document.createElement('button');
+            keyBtn.className = 'btn btn-xs btn-outline min-w-[40px]';
+            keyBtn.textContent = getKeyDisplayName(key);
+            keyBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                keyBtn.textContent = '...';
+                keyBtn.classList.add('btn-warning');
+                startRebind(action, slotIndex, (success) => {
+                    if (success) {
+                        document.querySelectorAll('.controls-config').forEach(c => {
+                            renderControlsButtons(c);
+                        });
+                    } else {
+                        keyBtn.textContent = getKeyDisplayName(key);
+                        keyBtn.classList.remove('btn-warning');
+                    }
+                });
+            });
+            keysContainer.appendChild(keyBtn);
+        });
+
+        row.appendChild(label);
+        row.appendChild(keysContainer);
+        container.appendChild(row);
+    }
+}
+
+// Exports necessarios para trees.js
+export { gameState };
