@@ -7,10 +7,10 @@
 ## 🧑‍🤝‍🧑 Participantes
 
 - 👩‍🏫 **Professora:** Kadidja Valéria  
-- 👤 **André Ruperto** | RGM: 30003032  
-- 👤 **José Henrique** | RGM: 30525187  
-- 👤 **Julio Augusto** | RGM: 30132401  
-- 👤 **Miguel de Moraes** | RGM: 30129061  
+- 👤 **André Ruperto**  
+- 👤 **José Henrique**  
+- 👤 **Julio Augusto**  
+- 👤 **Miguel de Moraes**  
 
 ## 🚀 Tecnologias
 
@@ -26,7 +26,7 @@ Para jogar **Capi3D**, você tem duas opções:
 ### Acessar diretamente no navegador
 
 O jogo está disponível online e pode ser acessado em:  
-🔗 **[https://capi3d.com.br/](https://capi3d.com.br/)**  
+🔗 **[capi3-d.vercel.app](https://capi3-d.vercel.app)**  
 
 Recomenda-se utilizar navegadores atualizados, como **Google Chrome**, **Microsoft Edge**, **Firefox** ou **Opera**, para garantir o melhor desempenho.
 
@@ -42,7 +42,7 @@ Caso deseje rodar o jogo localmente para desenvolvimento ou testes, siga as etap
 
 - Clone este repositório para sua máquina local:
   ```bash
-  git clone https://github.com/seu-usuario/Capi3D.git
+  git clone https://github.com/AndreRuperto/Capi3D.git
   ```
 
 ### 3. Instalar as Dependências
