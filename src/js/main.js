@@ -10,7 +10,7 @@ import iconeOculos from 'url:../../assets/trajes/oculos.webp';
 import iconeSamurai from 'url:../../assets/trajes/samurai.webp';
 import iconeAristocrata from 'url:../../assets/trajes/aristocrata.webp';
 
-import { criarCenario, criarColina, definirHora, animarCenario, ligarSombra, mudarCenario, posicionarTerra } from './cenario.js';
+import { criarCenario, criarColina, definirHora, animarCenario, ligarSombra, esconderCapimDeTras, mudarCenario, posicionarTerra } from './cenario.js';
 import { equipamento } from './espaco.js';
 import { createTreesPool, addWorldTrees, addPathTree, recolher, treesInPath, vestirCenario } from './trees.js';
 import gameState from './gameState.js';
@@ -517,6 +517,7 @@ function quadro(agora) {
     }
 
     atualizarCamera(delta);
+    esconderCapimDeTras(gameState.camera);
     if (cenaPronta) gameState.renderer.render(gameState.scene, gameState.camera);
 }
 
