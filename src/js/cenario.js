@@ -34,6 +34,9 @@ let cenario = 'rio';
 const DIRECAO_SOL = new THREE.Vector3(-0.2, 0.05, -1).normalize();
 const NIVEL_DO_RIO = -6;
 const HERO_Z = 5;
+const FATIAS_DE_CAPIM = 16;
+// Além deste ângulo a própria colina esconde o capim
+const ALCANCE_DO_CAPIM = Math.cos(THREE.MathUtils.degToRad(58));
 
 const uniforms = {
     topo: { value: HORAS.rio[0].topo.clone() },
@@ -54,6 +57,7 @@ let estrelas;
 let nuvens;
 let terra;
 let colina;
+let fatias = [];
 const garcas = [];
 // O que só aparece em cada cenário
 const soDo = { rio: [], espaco: [] };
@@ -383,6 +387,17 @@ export function ligarSombra(ligada) {
     luzSol.castShadow = ligada;
 }
 
+const daCamera = new THREE.Vector3();
+const daFatia = new THREE.Vector3();
+
+export function esconderCapimDeTras(camera) {
+    daCamera.copy(camera.position).sub(colina.position).normalize();
+    for (const fatia of fatias) {
+        daFatia.copy(fatia.userData.direcao).applyQuaternion(colina.quaternion);
+        fatia.visible = daFatia.dot(daCamera) > ALCANCE_DO_CAPIM;
+    }
+}
+
 export function animarCenario(segundos) {
     uniforms.tempo.value = segundos;
     for (const g of garcas) {
@@ -510,8 +525,19 @@ function criarCapim() {
     // Normal para cima: o capim recebe a mesma luz do chão
     geometria.setAttribute('normal', new THREE.Float32BufferAttribute(pontos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
 
-    const total = 4200;
-    const capim = new THREE.InstancedMesh(geometria, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), total);
+    const capim = new THREE.Group();
+    const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    fatias = Array.from({ length: FATIAS_DE_CAPIM }, (_, i) => plantarFatia(geometria, material, i));
+    capim.add(...fatias);
+    return capim;
+}
+
+// Um gomo da colina. Os que estão do outro lado não precisam ser desenhados
+function plantarFatia(geometria, material, fatia) {
+    const total = Math.round(4200 / FATIAS_DE_CAPIM);
+    const largura = (Math.PI * 2) / FATIAS_DE_CAPIM;
+    const capim = new THREE.InstancedMesh(geometria, material, total);
+    capim.userData.direcao = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2, (fatia + 0.5) * largura);
     const tons = [cor(0x90a548), cor(0xb3b356), cor(0x7a963f), cor(0xcfc070)];
     const peca = new THREE.Object3D();
     const normal = new THREE.Vector3();
@@ -520,7 +546,7 @@ function criarCapim() {
     for (let i = 0; i < total; i++) {
         const distancia = PATH_HALF_WIDTH - 0.15 + Math.pow(Math.random(), 1.6) * 9;
         const polar = Math.PI / 2 + (i % 2 ? 1 : -1) * (distancia / WORLD_RADIUS);
-        normal.setFromSphericalCoords(1, polar, Math.random() * Math.PI * 2);
+        normal.setFromSphericalCoords(1, polar, (fatia + Math.random()) * largura);
         peca.position.copy(normal).multiplyScalar(WORLD_RADIUS - 0.12);
         peca.quaternion.setFromUnitVectors(eixoY, normal).multiply(giro.setFromAxisAngle(eixoY, Math.random() * 6));
         peca.scale.setScalar(0.45 + Math.random() * 0.75);
