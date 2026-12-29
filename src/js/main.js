@@ -1,21 +1,18 @@
 import * as THREE from 'three';
-export default THREE;
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import capivaraPadraoModelUrl from 'url:../../assets/modelos3D/capivaraPadrao.glb';
 import capivaraSamuraiModelUrl from 'url:../../assets/modelos3D/capivaraSamurai.glb';
 import capivaraOculosModelUrl from 'url:../../assets/modelos3D/capivaraOculos.glb';
 import capivaraAristocrataModelUrl from 'url:../../assets/modelos3D/capivaraAristocrata.glb';
+import iconePadrao from 'url:../../assets/trajes/capivara.webp';
+import iconeOculos from 'url:../../assets/trajes/oculos.webp';
+import iconeSamurai from 'url:../../assets/trajes/samurai.webp';
+import iconeAristocrata from 'url:../../assets/trajes/aristocrata.webp';
 
-import {
-    createTreesPool,
-    addWorldTreesWithSafeZone,
-    addPathTree,
-    treesInPath,
-    treesPool,
-} from './trees.js';
-
+import { criarCenario, criarColina, definirHora, animarCenario } from './cenario.js';
+import { createTreesPool, addWorldTrees, addPathTree, recolher, treesInPath } from './trees.js';
 import gameState from './gameState.js';
-
+import { lerRecorde, registrarPartida, lerTraje, salvarTraje } from './placar.js';
 import {
     initControls,
     enableControls,
@@ -23,294 +20,356 @@ import {
     getBindings,
     getKeyDisplayName,
     startRebind,
+    cancelRebind,
     isRebinding,
     resetBindings,
 } from './controls.js';
-
 import {
-    MIDDLE_LANE,
     WORLD_RADIUS,
+    MIDDLE_LANE,
     HERO_BASE_Y,
     GRAVITY,
     COLLISION_DISTANCE,
     INITIAL_ROLLING_SPEED,
+    INITIAL_RELEASE_INTERVAL,
     PARTICLE_COUNT,
-    EXPLOSION_PARTICLE_COUNT,
     EXPLOSION_RESET_POWER,
     EXPLOSION_MIN_POWER,
     EXPLOSION_DECAY,
-    CAMERA_FOV,
     CAMERA_NEAR,
     CAMERA_FAR,
-    CAMERA_GAME_POSITION,
     CAMERA_TRANSITION_DURATION,
-    SPHERE_SIDES,
-    SPHERE_TIERS,
-    SPHERE_MAX_HEIGHT,
-    SKY_COLORS_HEX,
     SKY_TRANSITION_STEPS,
     SKY_TRANSITION_START_SCORE,
+    SKY_COLORS_HEX,
     DIFFICULTY_TIERS,
     SCORE_INCREMENT,
     COUNTDOWN_NUMBERS,
     COUNTDOWN_INTERVAL_MS,
     TREE_OUT_OF_VIEW_Z,
-    STAR_COUNT,
-    STAR_SPHERE_RADIUS,
-    FOG_DENSITY,
-    CLOUD_COUNT,
-    CLOUD_SPHERE_RADIUS,
 } from './constants.js';
 
 // Fator de interpolacao lateral (maior = mais responsivo)
 const LANE_LERP_FACTOR = 0.25;
 
-// Labels das acoes para a UI de controles
+// A partida anda em passos de 1/60 s, para ter a mesma velocidade em telas de 60, 90 ou 120 Hz
+const PASSO = 1 / 60;
+const MAX_PASSOS_POR_QUADRO = 4;
+
+const HERO_Z = 5;
+// Superfície da colina embaixo da capivara
+const ALTURA_DO_CHAO = Math.sqrt((WORLD_RADIUS + 0.02) ** 2 - (HERO_Z - 2) ** 2) - 24;
+
 const ACTION_LABELS = {
-    moveLeft: 'Mover Esquerda',
-    moveRight: 'Mover Direita',
+    moveLeft: 'Ir para a esquerda',
+    moveRight: 'Ir para a direita',
     jump: 'Pular',
     pause: 'Pausar',
 };
 
-// Mapeamento de skins para URLs
-const SKIN_URLS = {
-    capivara: capivaraPadraoModelUrl,
-    samurai: capivaraSamuraiModelUrl,
-    oculos: capivaraOculosModelUrl,
-    aristocrata: capivaraAristocrataModelUrl,
+const TRAJES = {
+    capivara: { nome: 'Natural', modelo: capivaraPadraoModelUrl, icone: iconePadrao },
+    oculos: { nome: 'De óculos', modelo: capivaraOculosModelUrl, icone: iconeOculos },
+    samurai: { nome: 'Samurai', modelo: capivaraSamuraiModelUrl, icone: iconeSamurai },
+    aristocrata: { nome: 'Nobre', modelo: capivaraAristocrataModelUrl, icone: iconeAristocrata },
 };
 
-// Cores do ceu como objetos THREE.Color
-const skyColors = SKY_COLORS_HEX.map(hex => new THREE.Color(hex));
+const el = (id) => document.getElementById(id);
+const botaoPausa = el('pause-button');
+const contagem = el('countdown');
+const dica = el('dica');
+const menosMovimento = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-// Elementos do DOM
-const pauseButton = document.getElementById("pause-button");
-const countdownElement = document.getElementById("countdown");
+// 'menu', 'jogo' ou 'fim'
+let tela = 'menu';
+let relogioPista = 0;
+let acumulado = 0;
+let ultimoQuadro = performance.now();
+let petalas;
+let traje = lerTraje(Object.keys(TRAJES), 'capivara');
+let pedidoDeTraje = 0;
+let cronometroDica;
+let cronometroContagem;
 
-// Inicializacao
-createScene();
-initControls();
-setupControlsUI();
+// === Cena ===
 
-// Registra o callback de pausa no gameState
-gameState.onPauseToggle = togglePause;
+function criarCena() {
+    gameState.reset();
+    gameState.sphericalHelper = new THREE.Spherical();
+    gameState.scene = new THREE.Scene();
+    gameState.camera = new THREE.PerspectiveCamera(60, 1, CAMERA_NEAR, CAMERA_FAR);
 
-// Quando o botao "Iniciar Jogo" for clicado
-document.getElementById("startButton").onclick = function () {
-    document.getElementById("gameMenu").style.display = "none";
-    gameState.mixer.timeScale = 1;
-    pauseButton.addEventListener("click", togglePause);
-    enableControls();
-    animateCameraTransition();
-    update();
-};
+    gameState.renderer = new THREE.WebGLRenderer({ antialias: true });
+    gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    gameState.renderer.shadowMap.enabled = true;
+    gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const tela3d = gameState.renderer.domElement;
+    tela3d.setAttribute('aria-hidden', 'true');
+    document.body.prepend(tela3d);
 
-// === Transicoes de cor do ceu ===
+    criarCenario(gameState.scene);
+    definirHora(0, 0);
 
-function generateGradientColors(startColor, endColor, steps) {
-    const gradient = [];
-    for (let i = 0; i <= steps; i++) {
-        const color = new THREE.Color();
-        color.lerpColors(startColor, endColor, i / steps);
-        gradient.push(color);
-    }
-    return gradient;
-}
+    gameState.rollingGroundSphere = criarColina();
+    gameState.rollingGroundSphere.rotation.z = -Math.PI / 2;
+    gameState.rollingGroundSphere.position.set(0, -24, 2);
+    gameState.scene.add(gameState.rollingGroundSphere);
 
-// Configura as transicoes
-for (let i = 0; i < skyColors.length; i++) {
-    const nextIndex = (i + 1) % skyColors.length;
-    gameState.transitions.push(
-        generateGradientColors(skyColors[i], skyColors[nextIndex], SKY_TRANSITION_STEPS)
-    );
-}
+    createTreesPool();
+    addWorldTrees();
+    criarPetalas();
 
-function updateSkyColor(score) {
-    if (score < SKY_TRANSITION_START_SCORE) {
-        gameState.renderer.setClearColor(skyColors[0], 1);
-        if (gameState.scene.fog) gameState.scene.fog.color.copy(skyColors[0]);
-        gameState.scoreText.style.color = 'black';
-        return;
-    }
-
-    const adjustedScore = score - SKY_TRANSITION_START_SCORE;
-    const transitionStart = Math.floor(adjustedScore / 100) % skyColors.length;
-
-    if (transitionStart !== gameState.currentSkyIndex) {
-        gameState.currentSkyIndex = transitionStart;
-        gameState.transitionIndex = 0;
-    }
-
-    const currentTransition = gameState.transitions[gameState.currentSkyIndex];
-    let currentColor;
-    if (gameState.transitionIndex < currentTransition.length) {
-        currentColor = currentTransition[gameState.transitionIndex];
-        gameState.transitionIndex++;
-    } else {
-        currentColor = skyColors[(gameState.currentSkyIndex + 1) % skyColors.length];
-    }
-
-    gameState.renderer.setClearColor(currentColor, 1);
-    if (gameState.scene.fog) gameState.scene.fog.color.copy(currentColor);
+    window.addEventListener('resize', ajustarTamanho);
+    ajustarTamanho();
 }
 
 // === Camera ===
 
-function animateCameraTransition() {
-    const targetPosition = new THREE.Vector3(
-        CAMERA_GAME_POSITION.x,
-        CAMERA_GAME_POSITION.y,
-        CAMERA_GAME_POSITION.z
-    );
-    const targetLookAt = new THREE.Vector3(0, 0, 0);
-    const startPosition = gameState.camera.position.clone();
-    const startLookAt = new THREE.Vector3().copy(gameState.camera.position);
-    const startTime = performance.now();
+// Em pé a tela é estreita: a câmera recua e abre o ângulo para caber as três pistas.
+function enquadramentos() {
+    const aspecto = window.innerWidth / window.innerHeight;
+    const estreito = THREE.MathUtils.clamp((1.25 - aspecto) / 0.8, 0, 1);
+    const emPe = aspecto <= 1;
+    return {
+        menu: {
+            pos: new THREE.Vector3(0.35, 2.62, emPe ? 2.35 : 2.95),
+            alvo: new THREE.Vector3(0, 2.36, HERO_Z),
+            fov: 40,
+            // Desloca a imagem para a capivara não ficar atrás do texto
+            dx: emPe ? 0 : -0.2,
+            dy: emPe ? 0.05 : 0,
+        },
+        jogo: {
+            pos: new THREE.Vector3(0, 3 + estreito * 0.8, 6.5 + estreito * 2.4),
+            alvo: new THREE.Vector3(0, 0.95, 0),
+            fov: 60 + estreito * 14,
+            dx: 0,
+            dy: 0,
+        },
+    };
+}
 
-    function animate() {
-        const elapsedTime = (performance.now() - startTime) / 1000;
+// 0 = enquadramento do menu, 1 = enquadramento da partida
+let avancoCamera = 0;
 
-        if (elapsedTime < CAMERA_TRANSITION_DURATION) {
-            gameState.camera.position.lerpVectors(startPosition, targetPosition, elapsedTime / CAMERA_TRANSITION_DURATION);
-            gameState.camera.lookAt(startLookAt.lerp(targetLookAt, elapsedTime / CAMERA_TRANSITION_DURATION));
-            requestAnimationFrame(animate);
-        } else {
-            gameState.camera.position.copy(targetPosition);
-            gameState.camera.lookAt(targetLookAt);
-        }
+function atualizarCamera(delta) {
+    if (tela !== 'menu' && avancoCamera < 1) {
+        const duracao = menosMovimento.matches ? 0.001 : CAMERA_TRANSITION_DURATION;
+        avancoCamera = Math.min(1, avancoCamera + delta / duracao);
     }
+    const t = THREE.MathUtils.smootherstep(avancoCamera, 0, 1);
+    const { menu, jogo } = enquadramentos();
+    const camera = gameState.camera;
 
-    animate();
+    // A camera da volta pela lateral da capivara, em vez de atravessar o modelo
+    camera.position.lerpVectors(menu.pos, jogo.pos, t);
+    camera.position.x += Math.sin(t * Math.PI) * 2.6;
+    camera.position.y += Math.sin(t * Math.PI) * 0.5;
+    // No pulo a câmera sobe junto, senão a capivara sai da tela
+    const pulo = gameState.capivara ? (gameState.capivara.position.y - HERO_BASE_Y) * 0.7 * t : 0;
+    camera.position.y += pulo;
+    jogo.alvo.y += pulo;
+    const alvo = new THREE.Vector3(0, 2.3, HERO_Z);
+    const fim = THREE.MathUtils.smoothstep(t, 0.55, 1);
+    camera.lookAt(t < 0.55 ? menu.alvo : alvo.lerp(jogo.alvo, fim));
+
+    const largura = window.innerWidth;
+    const altura = window.innerHeight;
+    camera.fov = THREE.MathUtils.lerp(menu.fov, jogo.fov, t);
+    camera.setViewOffset(largura, altura, menu.dx * (1 - t) * largura, menu.dy * (1 - t) * altura, largura, altura);
 }
 
-function normalCameraPosition() {
-    gameState.camera.position.set(
-        CAMERA_GAME_POSITION.x,
-        CAMERA_GAME_POSITION.y,
-        CAMERA_GAME_POSITION.z
-    );
-    gameState.camera.lookAt(0, 0, 0);
-}
-
-// === Criacao da cena ===
-
-function createScene() {
-    gameState.reset();
-    gameState.clock = new THREE.Clock();
-    gameState.clock.start();
-    gameState.sphericalHelper = new THREE.Spherical();
+function ajustarTamanho() {
     gameState.sceneWidth = window.innerWidth;
     gameState.sceneHeight = window.innerHeight;
-    gameState.scene = new THREE.Scene();
-    gameState.camera = new THREE.PerspectiveCamera(
-        CAMERA_FOV,
-        gameState.sceneWidth / gameState.sceneHeight,
-        CAMERA_NEAR,
-        CAMERA_FAR
-    );
-    gameState.renderer = new THREE.WebGLRenderer({ alpha: true });
-    gameState.renderer.setClearColor(SKY_COLORS_HEX[0], 1);
-    gameState.renderer.shadowMap.enabled = true;
-    gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     gameState.renderer.setSize(gameState.sceneWidth, gameState.sceneHeight);
-    gameState.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    gameState.renderer.toneMappingExposure = 1.1;
-    document.body.appendChild(gameState.renderer.domElement);
-
-    // Neblina atmosferica
-    gameState.scene.fog = new THREE.FogExp2(SKY_COLORS_HEX[0], FOG_DENSITY);
-
-    createTreesPool();
-    addWorld();
-    addHero(capivaraPadraoModelUrl);
-    addLight();
-    addClouds();
-    addSunDisc();
-    addStars();
-    addExplosion();
-
-    gameState.camera.position.set(-0.08659074306443015, 2.4447632784041478, 3.8661441613329735);
-    gameState.camera.lookAt(-1.6803615076681788, 1.1622977535821688, 7.467959952579934);
-
-    window.addEventListener('resize', onWindowResize, false);
-
-    // Score UI
-    gameState.scoreText = document.createElement('div');
-    gameState.scoreText.style.cssText =
-        'padding-top:10px;font-size:20px;position:absolute;width:100px;height:100px;top:0;left:50%;' +
-        'text-shadow:1px 1px 0px white,-1px -1px 0px white,1px -1px 0px white,-1px 1px 0px white;';
-    gameState.scoreText.innerHTML = "0";
-    document.body.appendChild(gameState.scoreText);
+    gameState.camera.aspect = gameState.sceneWidth / gameState.sceneHeight;
 }
 
-// === Explosao ===
+// === Capivara ===
 
-function addExplosion() {
-    gameState.particleGeometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(EXPLOSION_PARTICLE_COUNT * 3);
-
-    for (let i = 0; i < EXPLOSION_PARTICLE_COUNT; i++) {
-        positions[i * 3] = Math.random() * 2 - 1;
-        positions[i * 3 + 1] = Math.random() * 2 - 1;
-        positions[i * 3 + 2] = Math.random() * 2 - 1;
-    }
-
-    gameState.particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-    const pMaterial = new THREE.PointsMaterial({ color: 0xfffafa, size: 0.2 });
-    gameState.particles = new THREE.Points(gameState.particleGeometry, pMaterial);
-    gameState.scene.add(gameState.particles);
-    gameState.particles.visible = false;
+// Troca o brilho de plástico por pelo: fosco, com riscos finos e um contorno macio na luz.
+function vestirDePelo(material) {
+    const pelo = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(0xa06a3f),
+        roughness: 0.95,
+        sheen: 0.6,
+        sheenRoughness: 0.55,
+        sheenColor: new THREE.Color(0xffc68a),
+    });
+    pelo.name = material.name;
+    pelo.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vPelo;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPelo = position;');
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+                varying vec3 vPelo;
+                float hPelo(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+                float nPelo(vec3 p) {
+                    vec3 i = floor(p), f = fract(p);
+                    f = f * f * (3.0 - 2.0 * f);
+                    return mix(
+                        mix(mix(hPelo(i), hPelo(i + vec3(1,0,0)), f.x), mix(hPelo(i + vec3(0,1,0)), hPelo(i + vec3(1,1,0)), f.x), f.y),
+                        mix(mix(hPelo(i + vec3(0,0,1)), hPelo(i + vec3(1,0,1)), f.x), mix(hPelo(i + vec3(0,1,1)), hPelo(i + 1.0), f.x), f.y),
+                        f.z);
+                }`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+                float risco = nPelo(vPelo * vec3(26.0, 5.0, 26.0));
+                float mancha = nPelo(vPelo * 1.6);
+                diffuseColor.rgb *= 0.74 + risco * 0.34 + mancha * 0.2;`);
+    };
+    return pelo;
 }
 
-function doExplosionLogic() {
-    if (!gameState.particles.visible) return;
-
-    const positions = gameState.particleGeometry.attributes.position.array;
-    for (let i = 0; i < PARTICLE_COUNT * 3; i += 3) {
-        positions[i] *= gameState.explosionPower;
-        positions[i + 1] *= gameState.explosionPower;
-        positions[i + 2] *= gameState.explosionPower;
-    }
-
-    if (gameState.explosionPower > EXPLOSION_MIN_POWER) {
-        gameState.explosionPower -= EXPLOSION_DECAY;
-    } else {
-        gameState.particles.visible = false;
-    }
-
-    gameState.particleGeometry.attributes.position.needsUpdate = true;
+function prepararModelo(modelo) {
+    modelo.traverse((no) => {
+        if (!no.isMesh) return;
+        no.castShadow = true;
+        no.frustumCulled = false;
+        if (no.material.name === 'Material.014') no.material = vestirDePelo(no.material);
+        else if (no.material.name === 'Material.019') no.material.roughness = 0.7;
+    });
 }
 
-function explode() {
-    gameState.particles.position.set(gameState.capivara.position.x, 2, 4.8);
+const loader = new GLTFLoader();
 
-    const positions = [];
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-        positions.push(
-            -0.2 + Math.random() * 0.4,
-            -0.2 + Math.random() * 0.4,
-            -0.2 + Math.random() * 0.4
-        );
+function carregarTraje(nome) {
+    const pedido = ++pedidoDeTraje;
+    traje = nome;
+    salvarTraje(nome);
+    document.querySelectorAll('.traje').forEach((botao) => {
+        botao.setAttribute('aria-pressed', String(botao.dataset.traje === nome));
+    });
+
+    loader.load(TRAJES[nome].modelo, (gltf) => {
+        // Cliques rápidos: só vale o último traje pedido
+        if (pedido !== pedidoDeTraje) return;
+        el('falha').hidden = true;
+        if (gameState.capivara) gameState.scene.remove(gameState.capivara);
+
+        // O grupo guarda a posição do jogo; o modelo dentro dele desce até pisar no chão
+        const capivara = new THREE.Group();
+        capivara.add(gltf.scene);
+        prepararModelo(gltf.scene);
+        capivara.scale.setScalar(0.2);
+        capivara.position.set(gameState.currentLane, HERO_BASE_Y, HERO_Z);
+        capivara.rotation.y = Math.PI;
+
+        capivara.updateMatrixWorld(true);
+        const pes = new THREE.Box3().setFromObject(gltf.scene, true).min.y;
+        gltf.scene.position.y -= (pes - ALTURA_DO_CHAO) / 0.2;
+
+        gameState.mixer = new THREE.AnimationMixer(gltf.scene);
+        gltf.animations.forEach((clip) => gameState.mixer.clipAction(clip).play());
+        gameState.capivara = capivara;
+        gameState.scene.add(capivara);
+    }, undefined, (error) => {
+        console.error('Erro ao carregar modelo:', error);
+        if (pedido === pedidoDeTraje) mostrarFalha();
+    });
+}
+
+// Sem nenhuma capivara na cena não dá para jogar: volta ao menu com o aviso
+function mostrarFalha() {
+    el('falha').hidden = false;
+    if (!gameState.capivara) {
+        disableControls();
+        mudarTela('menu');
     }
+}
 
-    gameState.particleGeometry.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(positions, 3)
+function montarTrajes() {
+    document.querySelectorAll('.trajes').forEach((lista) => {
+        for (const [nome, dados] of Object.entries(TRAJES)) {
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'traje';
+            botao.dataset.traje = nome;
+            const imagem = document.createElement('img');
+            imagem.src = dados.icone;
+            imagem.alt = '';
+            const texto = document.createElement('span');
+            texto.textContent = dados.nome;
+            botao.append(imagem, texto);
+            botao.addEventListener('click', () => carregarTraje(nome));
+            lista.append(botao);
+        }
+    });
+}
+
+// === Petalas: o ipe solta flores na batida ===
+
+function criarPetalas() {
+    const geometria = new THREE.CircleGeometry(0.045, 5);
+    petalas = new THREE.InstancedMesh(
+        geometria,
+        new THREE.MeshStandardMaterial({ color: 0xd676bb, side: THREE.DoubleSide, roughness: 1 }),
+        PARTICLE_COUNT * 3
     );
-    gameState.explosionPower = EXPLOSION_RESET_POWER;
-    gameState.particles.visible = true;
+    petalas.frustumCulled = false;
+    petalas.visible = false;
+    petalas.userData.pontos = [];
+    gameState.scene.add(petalas);
 }
 
-// === Pulo ===
+function soltarPetalas() {
+    petalas.position.set(gameState.capivara.position.x, gameState.capivara.position.y + 0.6, HERO_Z - 0.3);
+    petalas.userData.pontos = Array.from({ length: petalas.count }, () => ({
+        p: new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.3) * 0.4, (Math.random() - 0.5) * 0.4),
+        giro: Math.random() * 6,
+    }));
+    gameState.explosionPower = EXPLOSION_RESET_POWER;
+    petalas.visible = true;
+}
 
-function updateJump() {
+const pecaPetala = new THREE.Object3D();
+
+function moverPetalas() {
+    if (!petalas.visible) return;
+    petalas.userData.pontos.forEach((petala, i) => {
+        petala.p.multiplyScalar(gameState.explosionPower);
+        petala.p.y -= 0.004;
+        petala.giro += 0.09;
+        pecaPetala.position.copy(petala.p);
+        pecaPetala.rotation.set(petala.giro, petala.giro * 0.7, i);
+        pecaPetala.updateMatrix();
+        petalas.setMatrixAt(i, pecaPetala.matrix);
+    });
+    petalas.instanceMatrix.needsUpdate = true;
+    if (gameState.explosionPower > EXPLOSION_MIN_POWER) gameState.explosionPower -= EXPLOSION_DECAY;
+    else petalas.visible = false;
+}
+
+// === Partida ===
+
+function atualizarHora() {
+    const passou = gameState.score - SKY_TRANSITION_START_SCORE;
+    if (passou < 0) return;
+    const indice = Math.floor(passou / 100) % SKY_COLORS_HEX.length;
+    if (indice !== gameState.currentSkyIndex) {
+        gameState.currentSkyIndex = indice;
+        gameState.transitionIndex = 0;
+    }
+    if (gameState.transitionIndex <= SKY_TRANSITION_STEPS) {
+        definirHora(indice, gameState.transitionIndex / SKY_TRANSITION_STEPS);
+        gameState.transitionIndex++;
+    }
+}
+
+function atualizarDificuldade() {
+    for (const tier of DIFFICULTY_TIERS) {
+        if (gameState.score > tier.score) {
+            gameState.rollingSpeed = tier.speed;
+            if (tier.interval !== undefined) gameState.releaseInterval = tier.interval;
+        }
+    }
+}
+
+function atualizarPulo() {
     if (!gameState.jumping) return;
-
     gameState.capivara.position.y += gameState.bounceValue;
     gameState.bounceValue -= GRAVITY;
-
     if (gameState.capivara.position.y <= HERO_BASE_Y) {
         gameState.capivara.position.y = HERO_BASE_Y;
         gameState.jumping = false;
@@ -318,594 +377,229 @@ function updateJump() {
     }
 }
 
-// === Luzes ===
+const posicaoArvore = new THREE.Vector3();
 
-function addLight() {
-    // Luz hemisferica: ceu azulado + chao verde escuro
-    const hemisphereLight = new THREE.HemisphereLight(0x8EC8E8, 0x3A5F0B, 0.6);
-    gameState.scene.add(hemisphereLight);
-
-    // Ambiente geral suave
-    const ambientLight = new THREE.AmbientLight(0xFFF5E6, 0.4);
-    gameState.scene.add(ambientLight);
-
-    // Sol principal - luz dourada quente
-    gameState.sun = new THREE.DirectionalLight(0xFFE4B5, 2.5);
-    gameState.sun.position.set(12, 8, -7);
-    gameState.sun.castShadow = true;
-    gameState.scene.add(gameState.sun);
-
-    gameState.sun.shadow.mapSize.width = 2048;
-    gameState.sun.shadow.mapSize.height = 2048;
-    gameState.sun.shadow.camera.near = 0.5;
-    gameState.sun.shadow.camera.far = 50;
-    gameState.sun.shadow.camera.left = -10;
-    gameState.sun.shadow.camera.right = 10;
-    gameState.sun.shadow.camera.top = 10;
-    gameState.sun.shadow.camera.bottom = -10;
-    gameState.sun.shadow.bias = -0.005;
-
-    // Luz de preenchimento (fill light) - azulada, do lado oposto
-    const fillLight = new THREE.DirectionalLight(0xB0D4F1, 0.8);
-    fillLight.position.set(-8, 4, 5).normalize();
-    gameState.scene.add(fillLight);
-}
-
-// === Nuvens ===
-
-function createCloudPuff() {
-    const geometry = new THREE.SphereGeometry(1, 7, 5);
-    const material = new THREE.MeshStandardMaterial({
-        color: 0xFFFFFF,
-        flatShading: true,
-        transparent: true,
-        opacity: 0.85,
-    });
-    return new THREE.Mesh(geometry, material);
-}
-
-function createCloud() {
-    const cloud = new THREE.Group();
-    const puffCount = 3 + Math.floor(Math.random() * 3);
-
-    for (let i = 0; i < puffCount; i++) {
-        const puff = createCloudPuff();
-        const scale = 0.6 + Math.random() * 0.8;
-        puff.scale.set(scale * 1.5, scale * 0.6, scale);
-        puff.position.set(
-            (i - puffCount / 2) * 1.2 + Math.random() * 0.5,
-            Math.random() * 0.3,
-            Math.random() * 0.5
-        );
-        cloud.add(puff);
-    }
-
-    return cloud;
-}
-
-function addClouds() {
-    for (let i = 0; i < CLOUD_COUNT; i++) {
-        const cloud = createCloud();
-        const angle = (i / CLOUD_COUNT) * Math.PI * 2;
-        const radius = CLOUD_SPHERE_RADIUS + Math.random() * 20;
-        const height = 25 + Math.random() * 35;
-
-        cloud.position.set(
-            Math.cos(angle) * radius,
-            height,
-            Math.sin(angle) * radius
-        );
-
-        cloud.rotation.y = Math.random() * Math.PI;
-        const cloudScale = 3 + Math.random() * 4;
-        cloud.scale.set(cloudScale, cloudScale * 0.5, cloudScale);
-        cloud.lookAt(0, cloud.position.y, 0);
-
-        gameState.scene.add(cloud);
+function verificarArvores() {
+    for (const arvore of [...treesInPath]) {
+        posicaoArvore.setFromMatrixPosition(arvore.matrixWorld);
+        if (posicaoArvore.z > TREE_OUT_OF_VIEW_Z) recolher(arvore);
+        else if (posicaoArvore.distanceTo(gameState.capivara.position) <= COLLISION_DISTANCE) gameState.hasCollided = true;
     }
 }
 
-// === Sol visual ===
-
-function addSunDisc() {
-    const sunGeometry = new THREE.SphereGeometry(5, 16, 16);
-    const sunMaterial = new THREE.MeshBasicMaterial({
-        color: 0xFFF4CC,
-    });
-    const sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
-    sunMesh.position.set(70, 40, -50);
-    gameState.scene.add(sunMesh);
-
-    // Halo em volta do sol
-    const haloGeometry = new THREE.SphereGeometry(8, 16, 16);
-    const haloMaterial = new THREE.MeshBasicMaterial({
-        color: 0xFFE8A0,
-        transparent: true,
-        opacity: 0.3,
-    });
-    const halo = new THREE.Mesh(haloGeometry, haloMaterial);
-    halo.position.copy(sunMesh.position);
-    gameState.scene.add(halo);
+function mostrarPontos() {
+    el('pontos').textContent = gameState.score;
 }
 
-// === Estrelas ===
-
-function addStars() {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(STAR_COUNT * 3);
-    const sizes = new Float32Array(STAR_COUNT);
-
-    for (let i = 0; i < STAR_COUNT; i++) {
-        // Distribui estrelas na metade superior de uma esfera
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.random() * Math.PI * 0.45; // Apenas acima do horizonte
-        const r = STAR_SPHERE_RADIUS;
-
-        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-        positions[i * 3 + 1] = r * Math.cos(phi); // Sempre positivo (acima)
-        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-
-        sizes[i] = 0.5 + Math.random() * 1.5;
-    }
-
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
-
-    gameState.starsMaterial = new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 1.2,
-        sizeAttenuation: true,
-        transparent: true,
-        opacity: 0,
-    });
-
-    gameState.stars = new THREE.Points(geometry, gameState.starsMaterial);
-    gameState.scene.add(gameState.stars);
-}
-
-function updateStarsOpacity(score) {
-    if (!gameState.starsMaterial) return;
-
-    if (score < SKY_TRANSITION_START_SCORE) {
-        gameState.starsMaterial.opacity = 0;
-        return;
-    }
-
-    const skyIndex = gameState.currentSkyIndex;
-    const progress = gameState.transitionIndex / SKY_TRANSITION_STEPS;
-
-    // skyColors: [blue(0), orange(1), night(2)]
-    // transition 0: blue → orange  => sem estrelas
-    // transition 1: orange → night => fade in
-    // transition 2: night → blue   => fade out
-    if (skyIndex === 1) {
-        gameState.starsMaterial.opacity = progress;
-    } else if (skyIndex === 2) {
-        gameState.starsMaterial.opacity = 1 - progress;
-    } else {
-        gameState.starsMaterial.opacity = 0;
-    }
-}
-
-// === Heroi ===
-
-function addHero(modelUrl) {
-    const loader = new GLTFLoader();
-
-    loader.load(modelUrl, function (gltf) {
-        if (gameState.capivara) {
-            gameState.scene.remove(gameState.capivara);
-            gameState.capivara = null;
-        }
-
-        gameState.capivara = gltf.scene;
-
-        if (gltf.animations && gltf.animations.length) {
-            if (gameState.mixer) {
-                gameState.mixer.stopAllAction();
-            }
-            gameState.mixer = new THREE.AnimationMixer(gameState.capivara);
-            gltf.animations.forEach((clip) => {
-                gameState.mixer.clipAction(clip).play();
-            });
-            gameState.mixer.timeScale = 0;
-        }
-
-        gameState.capivara.scale.set(0.2, 0.2, 0.2);
-        gameState.capivara.position.set(0, 2, 5);
-        gameState.capivara.rotation.y = Math.PI;
-        gameState.scene.add(gameState.capivara);
-    }, undefined, function (error) {
-        console.error('Erro ao carregar modelo:', error);
-    });
-}
-
-// Loop de animacao do menu
-function menuAnimate() {
-    requestAnimationFrame(menuAnimate);
-    if (gameState.mixer) {
-        gameState.mixer.update(gameState.clock.getDelta());
-    }
-    gameState.renderer.render(gameState.scene, gameState.camera);
-}
-menuAnimate();
-
-// === Handlers de skin (data-driven) ===
-
-Object.entries(SKIN_URLS).forEach(([skinClass, modelUrl]) => {
-    document.querySelectorAll(`.${skinClass}`).forEach(button => {
-        button.addEventListener("click", () => addHero(modelUrl));
-    });
-});
-
-// === Mundo ===
-
-function createGrassTexture() {
-    const size = 512;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-
-    // Base verde rica
-    ctx.fillStyle = '#3D6B1E';
-    ctx.fillRect(0, 0, size, size);
-
-    // Camada de variacao escura (terra)
-    for (let i = 0; i < 200; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const r = Math.random() * 25 + 8;
-        ctx.fillStyle = `rgba(${Math.floor(Math.random() * 20 + 35)}, ${Math.floor(Math.random() * 25 + 50)}, ${Math.floor(Math.random() * 10 + 5)}, 0.25)`;
-        ctx.beginPath();
-        ctx.ellipse(x, y, r, r * 0.7, Math.random() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Manchas claras (sol batendo)
-    for (let i = 0; i < 100; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const r = Math.random() * 20 + 5;
-        ctx.fillStyle = `rgba(${Math.floor(Math.random() * 20 + 80)}, ${Math.floor(Math.random() * 30 + 130)}, ${Math.floor(Math.random() * 10 + 20)}, 0.15)`;
-        ctx.beginPath();
-        ctx.ellipse(x, y, r, r * 0.5, Math.random() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // Folhas de grama (mais densas e variadas)
-    for (let i = 0; i < 8000; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const h = Math.random() * 14 + 3;
-        const brightness = Math.random();
-        const r = Math.floor(30 + brightness * 40);
-        const g = Math.floor(70 + brightness * 80);
-        const b = Math.floor(5 + brightness * 15);
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${0.5 + brightness * 0.3})`;
-        ctx.lineWidth = Math.random() * 1.5 + 0.3;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        const bend = (Math.random() - 0.5) * 4;
-        ctx.quadraticCurveTo(x + bend * 0.5, y - h * 0.5, x + bend, y - h);
-        ctx.stroke();
-    }
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(10, 10);
-    return texture;
-}
-
-function addWorld() {
-    const sphereGeometry = new THREE.SphereGeometry(WORLD_RADIUS, SPHERE_SIDES, SPHERE_TIERS);
-    const grassTexture = createGrassTexture();
-    const sphereMaterial = new THREE.MeshStandardMaterial({
-        map: grassTexture,
-        color: 0x7BAA40,
-        roughness: 0.9,
-        metalness: 0.0,
-    });
-
-    const vertexVector = new THREE.Vector3();
-    const nextVertexVector = new THREE.Vector3();
-    let firstVertexVector = new THREE.Vector3();
-    const offset = new THREE.Vector3();
-    const positions = sphereGeometry.attributes.position.array;
-
-    for (let j = 1; j < SPHERE_TIERS - 2; j++) {
-        for (let i = 0; i < SPHERE_SIDES; i++) {
-            const vertexIndex = (j * SPHERE_SIDES) + 1;
-            const index = (i + vertexIndex) * 3;
-            vertexVector.set(positions[index], positions[index + 1], positions[index + 2]);
-
-            if (j % 2 !== 0) {
-                if (i === 0) {
-                    firstVertexVector = vertexVector.clone();
-                }
-                const nextIndex = ((i + 1) % SPHERE_SIDES + vertexIndex) * 3;
-                nextVertexVector.set(positions[nextIndex], positions[nextIndex + 1], positions[nextIndex + 2]);
-
-                if (i === SPHERE_SIDES - 1) {
-                    nextVertexVector.copy(firstVertexVector);
-                }
-
-                const lerpValue = (Math.random() * (0.75 - 0.25)) + 0.25;
-                vertexVector.lerp(nextVertexVector, lerpValue);
-            }
-
-            const heightValue = (Math.random() * SPHERE_MAX_HEIGHT) - (SPHERE_MAX_HEIGHT / 2);
-            offset.copy(vertexVector).normalize().multiplyScalar(heightValue);
-
-            positions[index] += offset.x;
-            positions[index + 1] += offset.y;
-            positions[index + 2] += offset.z;
-        }
-    }
-
-    sphereGeometry.attributes.position.needsUpdate = true;
-
-    gameState.rollingGroundSphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
-    gameState.rollingGroundSphere.receiveShadow = true;
-    gameState.rollingGroundSphere.castShadow = true;
-    gameState.rollingGroundSphere.rotation.z = -Math.PI / 2;
-    gameState.scene.add(gameState.rollingGroundSphere);
-
-    gameState.rollingGroundSphere.position.y = -24;
-    gameState.rollingGroundSphere.position.z = 2;
-
-    addWorldTreesWithSafeZone();
-}
-
-// === Dificuldade ===
-
-function updateDifficulty() {
-    for (const tier of DIFFICULTY_TIERS) {
-        if (gameState.score > tier.score) {
-            gameState.rollingSpeed = tier.speed;
-            if (tier.interval !== undefined) {
-                gameState.releaseInterval = tier.interval;
-            }
-        }
-    }
-}
-
-// === Game Loop ===
-
-function update() {
-    if (!gameState.capivara) {
-        requestAnimationFrame(update);
-        return;
-    }
-
-    if (gameState.hasCollided) {
-        stopGame();
-        return;
-    }
-
-    if (gameState.isPaused) {
-        gameState.mixer.timeScale = 0;
-        return;
-    }
-
-    gameState.mixer.timeScale = 1;
-
-    updateDifficulty();
-
+function passo() {
+    atualizarDificuldade();
     gameState.rollingGroundSphere.rotation.x += gameState.rollingSpeed;
-
-    updateSkyColor(gameState.score);
-    updateStarsOpacity(gameState.score);
-    updateJump();
-
-    // Movimento lateral mais responsivo (0.25 em vez de 0.1)
+    atualizarHora();
+    atualizarPulo();
     gameState.capivara.position.x += (gameState.currentLane - gameState.capivara.position.x) * LANE_LERP_FACTOR;
 
-    if (gameState.clock.getElapsedTime() > gameState.releaseInterval) {
-        gameState.clock.start();
+    relogioPista += PASSO;
+    if (relogioPista > gameState.releaseInterval) {
+        relogioPista = 0;
         addPathTree();
-        if (!gameState.hasCollided) {
-            gameState.score += SCORE_INCREMENT;
-            gameState.scoreText.innerHTML = gameState.score.toString();
+        gameState.score += SCORE_INCREMENT;
+        mostrarPontos();
+    }
+
+    gameState.rollingGroundSphere.updateMatrixWorld();
+    verificarArvores();
+    if (gameState.hasCollided) terminar();
+}
+
+function quadro(agora) {
+    requestAnimationFrame(quadro);
+    const delta = Math.min((agora - ultimoQuadro) / 1000, 0.1);
+    ultimoQuadro = agora;
+
+    const jogando = tela === 'jogo' && !gameState.isPaused && gameState.capivara;
+    acumulado = Math.min(acumulado + delta, PASSO * MAX_PASSOS_POR_QUADRO);
+    while (acumulado >= PASSO) {
+        acumulado -= PASSO;
+        if (jogando && tela === 'jogo') passo();
+        moverPetalas();
+    }
+
+    if (jogando) gameState.mixer.update(delta);
+    if (!menosMovimento.matches && !gameState.isPaused) {
+        animarCenario(agora / 1000);
+        // No menu ela respira
+        if (tela === 'menu' && gameState.capivara) {
+            gameState.capivara.scale.y = 0.2 * (1 + Math.sin(agora / 620) * 0.012);
         }
     }
 
-    doTreeLogic();
-    doExplosionLogic();
-    render();
-    requestAnimationFrame(update);
-}
-
-function render() {
+    atualizarCamera(delta);
     gameState.renderer.render(gameState.scene, gameState.camera);
 }
 
-function onWindowResize() {
-    gameState.sceneHeight = window.innerHeight;
-    gameState.sceneWidth = window.innerWidth;
-    gameState.renderer.setSize(gameState.sceneWidth, gameState.sceneHeight);
-    gameState.camera.aspect = gameState.sceneWidth / gameState.sceneHeight;
-    gameState.camera.updateProjectionMatrix();
+function mudarTela(nova) {
+    tela = nova;
+    document.body.dataset.tela = nova;
+    el('gameMenu').hidden = nova !== 'menu';
+    el('gameOverMenu').hidden = nova !== 'fim';
+}
+
+function mostrarDica() {
+    const teclas = getBindings();
+    const nome = (acao) => getKeyDisplayName(teclas[acao][0]);
+    dica.textContent = window.matchMedia('(pointer: coarse)').matches
+        ? 'Arraste para os lados para desviar e para cima para pular'
+        : `${nome('moveLeft')} e ${nome('moveRight')} desviam, ${nome('jump')} pula`;
+    clearTimeout(cronometroDica);
+    cronometroDica = setTimeout(() => { dica.textContent = ''; }, 4500);
+}
+
+function comecar() {
+    for (const arvore of [...treesInPath]) recolher(arvore);
+    gameState.reset();
+    gameState.isPaused = false;
+    gameState.rollingSpeed = INITIAL_ROLLING_SPEED;
+    gameState.releaseInterval = INITIAL_RELEASE_INTERVAL;
+    gameState.currentLane = MIDDLE_LANE;
+    relogioPista = 0;
+    acumulado = 0;
+    if (gameState.capivara) {
+        gameState.capivara.position.set(MIDDLE_LANE, HERO_BASE_Y, HERO_Z);
+        gameState.capivara.scale.setScalar(0.2);
+    }
+    definirHora(0, 0);
+    mostrarPontos();
+    mostrarPausa(false);
+    mudarTela('jogo');
+    document.activeElement?.blur();
+    enableControls();
+    mostrarDica();
+}
+
+function terminar() {
+    disableControls();
+    soltarPetalas();
+    clearTimeout(cronometroDica);
+    dica.textContent = '';
+
+    const novo = registrarPartida(gameState.score);
+    el('pontos-partida').textContent = gameState.score;
+    el('recorde').textContent = novo ? 'Novo recorde!' : `Seu recorde: ${lerRecorde()}`;
+    el('recorde').classList.toggle('novo', novo);
+    mudarTela('fim');
+    el('fim-titulo').focus({ preventScroll: true });
 }
 
 // === Pausa ===
 
-function togglePause() {
-    if (isRebinding()) return;
-
-    pauseButton.classList.remove('playing');
-    pauseButton.classList.add('paused');
-    gameState.isPaused = !gameState.isPaused;
-
-    if (gameState.isPaused) {
-        disableControls();
-    } else {
-        // Despausando: inicia countdown
-        pauseButton.removeEventListener("click", togglePause);
-        disableControls();
-        startCountdown(() => {
-            gameState.isPaused = false;
-            enableControls();
-            update();
-            pauseButton.classList.add('playing');
-            pauseButton.classList.remove('paused');
-            pauseButton.addEventListener("click", togglePause);
-        });
-    }
+function mostrarPausa(pausado) {
+    botaoPausa.classList.toggle('paused', pausado);
+    botaoPausa.setAttribute('aria-label', pausado ? 'Continuar' : 'Pausar');
 }
 
-function startCountdown(callback) {
-    let index = 0;
-    countdownElement.style.display = "block";
-    countdownElement.textContent = COUNTDOWN_NUMBERS[index];
+function alternarPausa() {
+    if (tela !== 'jogo' || isRebinding() || cronometroContagem) return;
+    // Sem foco no botão, a barra de espaço não dispara a pausa duas vezes
+    botaoPausa.blur();
 
-    const interval = setInterval(() => {
-        index++;
-        if (index < COUNTDOWN_NUMBERS.length) {
-            countdownElement.textContent = COUNTDOWN_NUMBERS[index];
-        } else {
-            clearInterval(interval);
-            countdownElement.style.display = "none";
-            callback();
+    if (!gameState.isPaused) {
+        gameState.isPaused = true;
+        mostrarPausa(true);
+        dica.textContent = 'Jogo pausado';
+        clearTimeout(cronometroDica);
+        return;
+    }
+
+    dica.textContent = '';
+    contarParaVoltar(() => {
+        gameState.isPaused = false;
+        mostrarPausa(false);
+    });
+}
+
+function contarParaVoltar(aoFim) {
+    let i = 0;
+    contagem.hidden = false;
+    contagem.textContent = COUNTDOWN_NUMBERS[i];
+    cronometroContagem = setInterval(() => {
+        i++;
+        if (i < COUNTDOWN_NUMBERS.length) {
+            contagem.textContent = COUNTDOWN_NUMBERS[i];
+            return;
         }
+        clearInterval(cronometroContagem);
+        cronometroContagem = null;
+        contagem.hidden = true;
+        aoFim();
     }, COUNTDOWN_INTERVAL_MS);
 }
 
-// === Game Over e Restart ===
+// === Como jogar ===
 
-function stopGame() {
-    explode();
-    gameState.mixer.timeScale = 0;
-    pauseButton.removeEventListener("click", togglePause);
-    disableControls();
-
-    const currentScore = gameState.score;
-    const maxScoreEl = document.getElementById("score-maximo");
-    const maxScore = parseInt(maxScoreEl.innerHTML, 10) || 0;
-
-    if (currentScore > maxScore) {
-        maxScoreEl.innerHTML = currentScore;
-    }
-
-    document.getElementById("gameOverMenu").style.display = "flex";
-    document.getElementById("restartButton").onclick = restartGame;
+function montarAjuda() {
+    const ajuda = el('ajuda');
+    document.querySelectorAll('[data-abre="ajuda"]').forEach((b) => b.addEventListener('click', () => ajuda.showModal()));
+    ajuda.querySelector('[data-fecha]').addEventListener('click', () => ajuda.close());
+    ajuda.addEventListener('close', () => {
+        cancelRebind();
+        montarTeclas();
+    });
+    ajuda.querySelector('.reset-controls-btn').addEventListener('click', () => {
+        cancelRebind();
+        resetBindings();
+        montarTeclas();
+    });
+    montarTeclas();
 }
 
-function restartGame() {
-    normalCameraPosition();
+function montarTeclas() {
+    const lista = document.querySelector('.controls-config');
+    lista.replaceChildren();
+    for (const [acao, teclas] of Object.entries(getBindings())) {
+        const linha = document.createElement('div');
+        linha.className = 'linha-tecla';
+        const nome = document.createElement('span');
+        nome.textContent = ACTION_LABELS[acao] || acao;
+        const grupo = document.createElement('div');
 
-    gameState.currentLane = MIDDLE_LANE;
-    gameState.score = 0;
-    gameState.scoreText.innerHTML = "0";
-    gameState.hasCollided = false;
-    gameState.rollingGroundSphere.rotation.x += 2;
-    gameState.rollingSpeed = INITIAL_ROLLING_SPEED;
-    gameState.currentSkyIndex = 0;
-    gameState.transitionIndex = 0;
-    gameState.renderer.setClearColor(SKY_COLORS_HEX[0], 1);
-    if (gameState.scene.fog) gameState.scene.fog.color.set(SKY_COLORS_HEX[0]);
-    if (gameState.starsMaterial) gameState.starsMaterial.opacity = 0;
-    gameState.mixer.timeScale = 1;
-    pauseButton.addEventListener("click", togglePause);
-    enableControls();
-
-    document.getElementById("gameOverMenu").style.display = "none";
-
-    setTimeout(() => {
-        update();
-    }, 100);
-}
-
-// === Logica das arvores ===
-
-function doTreeLogic() {
-    const treePos = new THREE.Vector3();
-    const treesToRemove = [];
-
-    treesInPath.forEach(function (oneTree) {
-        treePos.setFromMatrixPosition(oneTree.matrixWorld);
-
-        if (treePos.z > TREE_OUT_OF_VIEW_Z && oneTree.visible) {
-            treesToRemove.push(oneTree);
-        } else if (oneTree.visible) {
-            if (treePos.distanceTo(gameState.capivara.position) <= COLLISION_DISTANCE) {
-                gameState.hasCollided = true;
-            }
-        }
-    });
-
-    treesToRemove.forEach(function (oneTree) {
-        const fromWhere = treesInPath.indexOf(oneTree);
-        if (fromWhere > -1) {
-            treesInPath.splice(fromWhere, 1);
-            treesPool.push(oneTree);
-            oneTree.visible = false;
-        }
-    });
-}
-
-// === UI de configuracao de controles ===
-
-function setupControlsUI() {
-    // Renderiza os botoes de configuracao nos menus
-    document.querySelectorAll('.controls-config').forEach(container => {
-        renderControlsButtons(container);
-    });
-
-    // Botao de reset
-    document.querySelectorAll('.reset-controls-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            resetBindings();
-            document.querySelectorAll('.controls-config').forEach(container => {
-                renderControlsButtons(container);
+        teclas.forEach((tecla, posicao) => {
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'tecla';
+            botao.textContent = getKeyDisplayName(tecla);
+            botao.setAttribute('aria-label', `${nome.textContent}: ${getKeyDisplayName(tecla)}. Trocar tecla`);
+            botao.addEventListener('click', () => {
+                montarTeclas();
+                const atual = lista.querySelectorAll('.linha-tecla')[Object.keys(getBindings()).indexOf(acao)]
+                    .querySelectorAll('.tecla')[posicao];
+                atual.classList.add('esperando');
+                atual.textContent = 'Aperte uma tecla';
+                atual.focus();
+                startRebind(acao, posicao, montarTeclas);
             });
-        });
-    });
-}
-
-function renderControlsButtons(container) {
-    container.innerHTML = '';
-    const bindings = getBindings();
-
-    for (const [action, keys] of Object.entries(bindings)) {
-        const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-2 py-1';
-
-        const label = document.createElement('span');
-        label.className = 'text-sm';
-        label.textContent = ACTION_LABELS[action] || action;
-
-        const keysContainer = document.createElement('div');
-        keysContainer.className = 'flex gap-1';
-
-        keys.forEach((key, slotIndex) => {
-            const keyBtn = document.createElement('button');
-            keyBtn.className = 'btn btn-xs btn-outline min-w-[40px]';
-            keyBtn.textContent = getKeyDisplayName(key);
-            keyBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                keyBtn.textContent = '...';
-                keyBtn.classList.add('btn-warning');
-                startRebind(action, slotIndex, (success) => {
-                    if (success) {
-                        document.querySelectorAll('.controls-config').forEach(c => {
-                            renderControlsButtons(c);
-                        });
-                    } else {
-                        keyBtn.textContent = getKeyDisplayName(key);
-                        keyBtn.classList.remove('btn-warning');
-                    }
-                });
-            });
-            keysContainer.appendChild(keyBtn);
+            grupo.append(botao);
         });
 
-        row.appendChild(label);
-        row.appendChild(keysContainer);
-        container.appendChild(row);
+        linha.append(nome, grupo);
+        lista.append(linha);
     }
 }
 
-// Exports necessarios para trees.js
-export { gameState };
+// === Inicio ===
+
+criarCena();
+montarTrajes();
+montarAjuda();
+initControls();
+carregarTraje(traje);
+
+gameState.onPauseToggle = alternarPausa;
+el('tentar').addEventListener('click', () => carregarTraje(traje));
+botaoPausa.addEventListener('click', alternarPausa);
+el('startButton').addEventListener('click', comecar);
+el('restartButton').addEventListener('click', comecar);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && tela === 'jogo' && !gameState.isPaused) alternarPausa();
+});
+
+requestAnimationFrame(quadro);

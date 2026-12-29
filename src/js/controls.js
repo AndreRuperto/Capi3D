@@ -1,6 +1,5 @@
 import {
     LEFT_LANE,
-    MIDDLE_LANE,
     RIGHT_LANE,
     INITIAL_BOUNCE_VALUE,
 } from './constants.js';
@@ -110,6 +109,12 @@ export function startRebind(action, slot, callback) {
     onRebindComplete = callback;
 }
 
+export function cancelRebind() {
+    rebindingAction = null;
+    rebindingSlot = null;
+    onRebindComplete = null;
+}
+
 export function isRebinding() {
     return rebindingAction !== null;
 }
@@ -155,26 +160,59 @@ function handleGameKeyDown(event) {
     const code = event.code;
 
     if (bindings.moveLeft.includes(code)) {
-        if (gameState.currentLane === MIDDLE_LANE) {
-            gameState.currentLane = LEFT_LANE;
-        } else if (gameState.currentLane === RIGHT_LANE) {
-            gameState.currentLane = MIDDLE_LANE;
-        }
+        mudarPista(-1);
     } else if (bindings.moveRight.includes(code)) {
-        if (gameState.currentLane === MIDDLE_LANE) {
-            gameState.currentLane = RIGHT_LANE;
-        } else if (gameState.currentLane === LEFT_LANE) {
-            gameState.currentLane = MIDDLE_LANE;
-        }
+        mudarPista(1);
     } else if (bindings.jump.includes(code)) {
-        if (gameState.jumping) return;
-        gameState.bounceValue = INITIAL_BOUNCE_VALUE;
-        gameState.jumping = true;
+        pular();
     } else if (bindings.pause.includes(code)) {
+        event.preventDefault();
         if (gameState.onPauseToggle) {
             gameState.onPauseToggle();
         }
     }
+}
+
+export function mudarPista(lado) {
+    gameState.currentLane = Math.min(RIGHT_LANE, Math.max(LEFT_LANE, gameState.currentLane + lado));
+}
+
+export function pular() {
+    if (gameState.jumping) return;
+    gameState.bounceValue = INITIAL_BOUNCE_VALUE;
+    gameState.jumping = true;
+}
+
+// === Toque: arrastar para os lados muda de pista, para cima pula ===
+
+const ARRASTO_MINIMO = 26;
+let arrasto = null;
+
+// Direcao de um arrasto, ou null enquanto ele for curto demais
+export function direcaoDoArrasto(dx, dy) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < ARRASTO_MINIMO) return null;
+    if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'esquerda' : 'direita';
+    return dy < 0 ? 'cima' : 'baixo';
+}
+
+function aoTocar(event) {
+    if (!enabled || !event.isPrimary || event.target.closest('button, a, dialog')) return;
+    arrasto = { id: event.pointerId, x: event.clientX, y: event.clientY };
+}
+
+// Responde no meio do gesto, sem esperar o dedo sair da tela
+function aoArrastar(event) {
+    if (!enabled || !arrasto || event.pointerId !== arrasto.id) return;
+    const direcao = direcaoDoArrasto(event.clientX - arrasto.x, event.clientY - arrasto.y);
+    if (!direcao) return;
+    if (direcao === 'esquerda') mudarPista(-1);
+    else if (direcao === 'direita') mudarPista(1);
+    else if (direcao === 'cima') pular();
+    arrasto = null;
+}
+
+function aoSoltar() {
+    arrasto = null;
 }
 
 // Previne scroll da pagina com setas
@@ -195,6 +233,10 @@ export function disableControls() {
 export function initControls() {
     document.addEventListener('keydown', handleGameKeyDown);
     document.addEventListener('keydown', preventDefaultArrows);
+    document.addEventListener('pointerdown', aoTocar);
+    document.addEventListener('pointermove', aoArrastar);
+    document.addEventListener('pointerup', aoSoltar);
+    document.addEventListener('pointercancel', aoSoltar);
 }
 
 export function isEnabled() {

@@ -1,12 +1,5 @@
 {
-    "buildCommand": "npm run build",
-    "devCommand": "parcel src/index.html",
-    "outputDirectory": "dist",
-    "routes": [
-      {
-        "src": "/ads.txt",
-        "dest": "/ads.txt"
-      }
-    ]
-  }
-  
+  "buildCommand": "npm run build",
+  "devCommand": "parcel src/index.html",
+  "outputDirectory": "dist"
+}

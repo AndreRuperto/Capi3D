@@ -2,95 +2,77 @@
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
-    <meta name="description" content="Capi 3D: Controle uma capivara em um jogo 3D divertido e desafiador. Escolha o acessório e jogue agora!">
-    <meta name="keywords" content="Capi 3D, jogo de capivara, game 3D, arcade online, capivara samurai, jogos grátis">
+    <meta name="description" content="Capi3D: corra com uma capivara na beira do rio e desvie dos ipês. Escolha o traje e jogue no navegador, no computador ou no celular.">
     <meta name="author" content="Capi3D Team">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Capi 3D - Jogo de Capivara em Mundo 3D Grátis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#4f8fb3">
+    <title>Capi3D: corrida de capivara em 3D</title>
     <link rel="icon" type="image/x-icon" href="/assets/icones/favicon.ico">
-    <link rel="stylesheet" href="./estilo.css" />
-    <!-- Adicionando Tailwind/DaisyUI via CDN -->
-    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.7.3/dist/full.min.css" rel="stylesheet" type="text/css" />
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4632359455129395" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="./estilo.css">
 </head>
-<body>
-    <!-- Menu de Início -->
-    <section id="gameMenu" class="fixed inset-0 flex items-center justify-center z-50">
-        <div class="card bg-base-100 shadow-xl w-full max-w-md p-6 bg-opacity-90">
-            <div class="card-body text-center">
-                <h2 class="card-title font-bold">Capi 3D - Jogo da Capivara 3D</h2>
-                <button id="startButton" class="btn btn-primary mt-4">Iniciar Jogo</button>
-                <p class="mt-4 font-semibold">Acessórios</p>
-                <div class="flex justify-center gap-4 mt-2 row-acessorios">
-                    <button class="capivara btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara">
-                        <img src="/assets/iconeAvatares/iconeCapivaraPadrao.png" alt="Capivara Padrão" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="oculos btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara de óculos">
-                        <img src="/assets/iconeAvatares/iconeCapivaraOculos.png" alt="Capivara com Óculos" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="samurai btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara samurai">
-                        <img src="/assets/iconeAvatares/iconeCapivaraSamurai.png" alt="Capivara Samurai" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="aristocrata btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara aristocrata">
-                        <img src="/assets/iconeAvatares/iconeCapivaraAristocrata.png" alt="Capivara Aristocrata" class="w-full h-full object-cover rounded-full">
-                    </button>
-                </div>
-                <section class="mt-4">
-                    <p class="font-semibold">Controles <span class="text-xs opacity-60">(clique para alterar)</span></p>
-                    <div class="controls-config mt-2 px-4"></div>
-                    <button class="reset-controls-btn btn btn-xs btn-ghost mt-1 opacity-60">Restaurar padrão</button>
-                </section>
-                <section id="developers" class="mt-6">
-                    <p class="font-semibold">Desenvolvedores:</p>
-                    <div class="flex justify-center gap-2 mt-2">
-                        <a href="https://github.com/AndreRuperto" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">André</a>
-                        <a href="https://github.com/jhenriquedsm" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">José Henrique</a>
-                        <a href="https://github.com/Julio-A-Tec" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">Julio</a>
-                        <a href="https://github.com/miguel-mb-cell" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline">Miguel</a>
-                    </div>
-                </section>
+<body data-tela="menu">
+    <main class="palco">
+        <section id="gameMenu" class="painel" aria-labelledby="titulo">
+            <div class="abertura">
+                <h1 id="titulo" class="letreiro">Capi3D</h1>
+                <p class="chamada">Corra pela beira do rio e desvie dos <span class="junto">ipês-roxos</span>.</p>
             </div>
-        </div>
-    </section>
-
-	<div id="ui-container">
-		<button id="pause-button"></button>
-	</div>
-
-	<div id="countdown"></div>
-
-    <!-- Menu de Game Over -->
-    <section id="gameOverMenu" class="fixed inset-0 flex items-center justify-center z-50" style="display: none;">
-        <div class="card bg-base-100 shadow-xl w-full max-w-md p-6 bg-opacity-90">
-            <div class="card-body text-center">
-                <h2 class="card-title text-3xl font-bold mx-auto text-error">Game Over!</h2>
-                <p>Você colidiu com a árvore!</p>
-                <p class="font-semibold">Score máximo:</p>
-                <p id="score-maximo" class="text-lg font-bold mx-auto text-blue-500">0</p>
-                <button id="restartButton" class="btn btn-primary mt-4">Reiniciar Jogo</button>
-                <p class="mt-4 font-semibold">Acessórios</p>
-                <div class="flex justify-center gap-4 mt-2 row-acessorios">
-                    <button class="capivara btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara">
-                        <img src="/assets/iconeAvatares/iconeCapivaraPadrao.png" alt="Capivara Padrão" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="oculos btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara de óculos">
-                        <img src="/assets/iconeAvatares/iconeCapivaraOculos.png" alt="Capivara com Óculos" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="samurai btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara samurai">
-                        <img src="/assets/iconeAvatares/iconeCapivaraSamurai.png" alt="Capivara Samurai" class="w-full h-full object-cover rounded-full">
-                    </button>
-                    <button class="aristocrata btn btn-circle btn-ghost relative w-16 h-16" aria-label="Selecionar capivara aristocrata">
-                        <img src="/assets/iconeAvatares/iconeCapivaraAristocrata.png" alt="Capivara Aristocrata" class="w-full h-full object-cover rounded-full">
-                    </button>
-                </div>
-                <section class="mt-4">
-                    <p class="font-semibold">Controles <span class="text-xs opacity-60">(clique para alterar)</span></p>
-                    <div class="controls-config mt-2 px-4"></div>
-                    <button class="reset-controls-btn btn btn-xs btn-ghost mt-1 opacity-60">Restaurar padrão</button>
-                </section>
+            <div class="acoes">
+                <div class="trajes" role="group" aria-label="Traje da capivara"></div>
+                <button id="startButton" class="botao" type="button">Jogar</button>
+                <button class="botao-texto" type="button" data-abre="ajuda">Como jogar e créditos</button>
             </div>
+        </section>
+
+        <section id="gameOverMenu" class="painel" aria-labelledby="fim-titulo" hidden>
+            <div class="abertura">
+                <h2 id="fim-titulo" class="fim-titulo" tabindex="-1">Bateu no ipê!</h2>
+                <p class="pontos-finais"><span id="pontos-partida">0</span><small>pontos</small></p>
+                <p id="recorde" class="recorde"></p>
+            </div>
+            <div class="acoes">
+                <div class="trajes" role="group" aria-label="Traje da capivara"></div>
+                <button id="restartButton" class="botao" type="button">Jogar de novo</button>
+                <button class="botao-texto" type="button" data-abre="ajuda">Como jogar e créditos</button>
+            </div>
+        </section>
+
+        <p id="falha" class="falha" role="alert" hidden>
+            A capivara não carregou. Confira a internet.
+            <button id="tentar" class="botao-texto" type="button">Tentar de novo</button>
+        </p>
+
+        <div class="hud">
+            <p id="pontos" class="pontos" aria-label="Pontos">0</p>
+            <button id="pause-button" type="button" aria-label="Pausar"></button>
+            <p id="dica" class="dica"></p>
+            <p id="countdown" class="contagem" hidden></p>
         </div>
-    </section>
+    </main>
+
+    <dialog id="ajuda" class="ajuda" aria-labelledby="ajuda-titulo">
+        <h2 id="ajuda-titulo">Como jogar</h2>
+        <p>Cada fileira de ipês deixa uma pista livre. Vá para ela ou pule por cima.</p>
+
+        <h3>No celular</h3>
+        <p>Arraste o dedo para os lados para mudar de pista e para cima para pular.</p>
+
+        <h3>No teclado</h3>
+        <p>Clique numa tecla para trocar. Esc cancela.</p>
+        <div class="controls-config"></div>
+        <button class="reset-controls-btn botao-texto" type="button">Voltar às teclas originais</button>
+
+        <h3>Quem fez</h3>
+        <ul class="equipe">
+            <li><a href="https://github.com/AndreRuperto" target="_blank" rel="noopener noreferrer">André</a></li>
+            <li><a href="https://github.com/jhenriquedsm" target="_blank" rel="noopener noreferrer">José Henrique</a></li>
+            <li><a href="https://github.com/Julio-A-Tec" target="_blank" rel="noopener noreferrer">Julio</a></li>
+            <li><a href="https://github.com/miguel-mb-cell" target="_blank" rel="noopener noreferrer">Miguel</a></li>
+        </ul>
+        <p>Trabalho em grupo da faculdade de Ciência da Computação da UDF.</p>
+
+        <button class="botao" type="button" data-fecha>Fechar</button>
+    </dialog>
 
     <script type="module" src="./js/main.js"></script>
 
@@ -98,17 +80,13 @@
         {
             "@context": "https://schema.org",
             "@type": "VideoGame",
-            "name": "Capi 3D",
-            "description": "Um jogo divertido onde você controla uma capivara em um mundo 3D.",
+            "name": "Capi3D",
+            "description": "Jogo de corrida em 3D: uma capivara desvia de ipês na beira do rio.",
             "author": {
                 "@type": "Organization",
                 "name": "Capi3D Team"
             },
-            "genre": "Arcade",
-            "publisher": {
-                "@type": "Organization",
-                "name": "Capi3D"
-            }
+            "genre": "Arcade"
         }
     </script>
 </body>
