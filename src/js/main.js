@@ -9,9 +9,10 @@ import iconeOculos from 'url:../../assets/trajes/oculos.webp';
 import iconeSamurai from 'url:../../assets/trajes/samurai.webp';
 import iconeAristocrata from 'url:../../assets/trajes/aristocrata.webp';
 
-import { criarCenario, criarColina, definirHora, animarCenario } from './cenario.js';
+import { criarCenario, criarColina, definirHora, animarCenario, ligarSombra } from './cenario.js';
 import { createTreesPool, addWorldTrees, addPathTree, recolher, treesInPath } from './trees.js';
 import gameState from './gameState.js';
+import { criarAjuste, semPlacaDeVideo } from './qualidade.js';
 import { lerRecorde, registrarPartida, lerTraje, salvarTraje } from './placar.js';
 import {
     initControls,
@@ -90,6 +91,8 @@ let traje = lerTraje(Object.keys(TRAJES), 'capivara');
 let pedidoDeTraje = 0;
 let cronometroDica;
 let cronometroContagem;
+let ajuste;
+let cenaPronta = false;
 
 // === Cena ===
 
@@ -99,10 +102,13 @@ function criarCena() {
     gameState.scene = new THREE.Scene();
     gameState.camera = new THREE.PerspectiveCamera(60, 1, CAMERA_NEAR, CAMERA_FAR);
 
-    gameState.renderer = new THREE.WebGLRenderer({ antialias: true });
-    gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const fraco = semPlacaDeVideo();
+    gameState.renderer = new THREE.WebGLRenderer({
+        antialias: !fraco && window.devicePixelRatio < 2,
+        powerPreference: 'high-performance',
+    });
     gameState.renderer.shadowMap.enabled = true;
-    gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    gameState.renderer.shadowMap.type = THREE.PCFShadowMap;
     const tela3d = gameState.renderer.domElement;
     tela3d.setAttribute('aria-hidden', 'true');
     document.body.prepend(tela3d);
@@ -121,6 +127,18 @@ function criarCena() {
 
     window.addEventListener('resize', ajustarTamanho);
     ajustarTamanho();
+    ajuste = criarAjuste(aplicarQualidade, fraco ? 3 : 0);
+    preparar(gameState.scene).then(() => { cenaPronta = true; });
+}
+
+// A placa de vídeo monta os materiais em segundo plano, sem prender a página
+function preparar(objeto) {
+    return gameState.renderer.compileAsync(objeto, gameState.camera, gameState.scene).catch(() => {});
+}
+
+function aplicarQualidade({ escala, sombra }) {
+    gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio, escala));
+    ligarSombra(sombra);
 }
 
 // === Camera ===
@@ -188,15 +206,9 @@ function ajustarTamanho() {
 
 // === Capivara ===
 
-// Troca o brilho de plástico por pelo: fosco, com riscos finos e um contorno macio na luz.
+// Troca o brilho de plástico por pelo: fosco e com riscos finos.
 function vestirDePelo(material) {
-    const pelo = new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(0xa06a3f),
-        roughness: 0.95,
-        sheen: 0.6,
-        sheenRoughness: 0.55,
-        sheenColor: new THREE.Color(0xffc68a),
-    });
+    const pelo = new THREE.MeshLambertMaterial({ color: 0xb0764a });
     pelo.name = material.name;
     pelo.onBeforeCompile = (shader) => {
         shader.vertexShader = shader.vertexShader
@@ -246,8 +258,6 @@ function carregarTraje(nome) {
         // Cliques rápidos: só vale o último traje pedido
         if (pedido !== pedidoDeTraje) return;
         el('falha').hidden = true;
-        if (gameState.capivara) gameState.scene.remove(gameState.capivara);
-
         // O grupo guarda a posição do jogo; o modelo dentro dele desce até pisar no chão
         const capivara = new THREE.Group();
         capivara.add(gltf.scene);
@@ -260,10 +270,17 @@ function carregarTraje(nome) {
         const pes = new THREE.Box3().setFromObject(gltf.scene, true).min.y;
         gltf.scene.position.y -= (pes - ALTURA_DO_CHAO) / 0.2;
 
-        gameState.mixer = new THREE.AnimationMixer(gltf.scene);
-        gltf.animations.forEach((clip) => gameState.mixer.clipAction(clip).play());
-        gameState.capivara = capivara;
-        gameState.scene.add(capivara);
+        preparar(capivara).then(() => {
+            if (pedido !== pedidoDeTraje) return;
+            if (gameState.capivara) {
+                gameState.scene.remove(gameState.capivara);
+                capivara.position.copy(gameState.capivara.position);
+            }
+            gameState.mixer = new THREE.AnimationMixer(gltf.scene);
+            gltf.animations.forEach((clip) => gameState.mixer.clipAction(clip).play());
+            gameState.capivara = capivara;
+            gameState.scene.add(capivara);
+        });
     }, undefined, (error) => {
         console.error('Erro ao carregar modelo:', error);
         if (pedido === pedidoDeTraje) mostrarFalha();
@@ -304,7 +321,7 @@ function criarPetalas() {
     const geometria = new THREE.CircleGeometry(0.045, 5);
     petalas = new THREE.InstancedMesh(
         geometria,
-        new THREE.MeshStandardMaterial({ color: 0xd676bb, side: THREE.DoubleSide, roughness: 1 }),
+        new THREE.MeshLambertMaterial({ color: 0xd676bb, side: THREE.DoubleSide }),
         PARTICLE_COUNT * 3
     );
     petalas.frustumCulled = false;
@@ -413,6 +430,7 @@ function passo() {
 
 function quadro(agora) {
     requestAnimationFrame(quadro);
+    if (gameState.capivara) ajuste.medir(agora - ultimoQuadro);
     const delta = Math.min((agora - ultimoQuadro) / 1000, 0.1);
     ultimoQuadro = agora;
 
@@ -434,7 +452,7 @@ function quadro(agora) {
     }
 
     atualizarCamera(delta);
-    gameState.renderer.render(gameState.scene, gameState.camera);
+    if (cenaPronta) gameState.renderer.render(gameState.scene, gameState.camera);
 }
 
 function mudarTela(nova) {
