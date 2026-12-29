@@ -13,7 +13,7 @@ import {
 export const treesInPath = [];
 export const treesPool = [];
 
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 function pintar(geometria, tons) {
     const g = geometria.index ? geometria.toNonIndexed() : geometria;

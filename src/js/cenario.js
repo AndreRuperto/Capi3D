@@ -82,7 +82,8 @@ function criarCeu() {
             }`,
     });
     const ceu = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 24), material);
-    ceu.renderOrder = -2;
+    // Depois do resto: só pinta o que ficou à vista
+    ceu.renderOrder = 2;
     cena.add(ceu);
 }
 
@@ -125,7 +126,7 @@ function criarRio() {
     const rio = new THREE.Mesh(new THREE.CircleGeometry(400, 48), material);
     rio.rotation.x = -Math.PI / 2;
     rio.position.y = NIVEL_DO_RIO;
-    rio.renderOrder = -1;
+    rio.renderOrder = 1;
     cena.add(rio);
 }
 
@@ -169,7 +170,7 @@ function criarMargem() {
 
 function criarNuvens() {
     const geometria = new THREE.IcosahedronGeometry(1, 1);
-    const material = new THREE.MeshStandardMaterial({ color: 0xfff1de, emissive: 0xf2b48c, emissiveIntensity: 0.55, flatShading: true, fog: false, roughness: 1 });
+    const material = new THREE.MeshLambertMaterial({ color: 0xfff1de, emissive: 0xf2b48c, emissiveIntensity: 0.55, flatShading: true, fog: false });
     const porNuvem = 5;
     nuvens = new THREE.InstancedMesh(geometria, material, CLOUD_COUNT * porNuvem);
     const peca = new THREE.Object3D();
@@ -235,7 +236,7 @@ function criarLuzes() {
     luzSol.position.set(-9, 11, -3);
     luzSol.target.position.set(0, 1, 1);
     luzSol.castShadow = true;
-    luzSol.shadow.mapSize.set(2048, 2048);
+    luzSol.shadow.mapSize.set(1024, 1024);
     Object.assign(luzSol.shadow.camera, { near: 0.5, far: 45, left: -14, right: 14, top: 14, bottom: -14 });
     luzSol.shadow.bias = -0.002;
     luzSol.shadow.normalBias = 0.03;
@@ -264,6 +265,10 @@ export function definirHora(de, t) {
 
     const NOITE = 2;
     estrelas.material.opacity = de === NOITE ? 1 - t : (de + 1) % HORAS.length === NOITE ? t : 0;
+}
+
+export function ligarSombra(ligada) {
+    luzSol.castShadow = ligada;
 }
 
 export function animarCenario(segundos) {
@@ -308,8 +313,8 @@ export function criarColina() {
     }
     geometria.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
 
-    const colina = new THREE.Mesh(geometria, new THREE.MeshStandardMaterial({
-        vertexColors: true, flatShading: true, roughness: 1,
+    const colina = new THREE.Mesh(geometria, new THREE.MeshLambertMaterial({
+        vertexColors: true, flatShading: true,
     }));
     colina.receiveShadow = true;
     colina.add(criarTrilha(), criarCapim());
@@ -350,7 +355,7 @@ function criarTrilha() {
 
     const meia = PATH_HALF_WIDTH / WORLD_RADIUS;
     const geometria = new THREE.SphereGeometry(WORLD_RADIUS + 0.02, 200, 4, 0, Math.PI * 2, Math.PI / 2 - meia, meia * 2);
-    const trilha = new THREE.Mesh(geometria, new THREE.MeshStandardMaterial({ map: textura, alphaTest: 0.5, roughness: 1 }));
+    const trilha = new THREE.Mesh(geometria, new THREE.MeshLambertMaterial({ map: textura, alphaTest: 0.5 }));
     trilha.receiveShadow = true;
     return trilha;
 }
@@ -370,7 +375,7 @@ function criarCapim() {
     geometria.setAttribute('normal', new THREE.Float32BufferAttribute(pontos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
 
     const total = 4200;
-    const capim = new THREE.InstancedMesh(geometria, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 }), total);
+    const capim = new THREE.InstancedMesh(geometria, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), total);
     const tons = [cor(0x90a548), cor(0xb3b356), cor(0x7a963f), cor(0xcfc070)];
     const peca = new THREE.Object3D();
     const normal = new THREE.Vector3();
