@@ -26,7 +26,7 @@ Para jogar **Capi3D**, você tem duas opções:
 ### Acessar diretamente no navegador
 
 O jogo está disponível online e pode ser acessado em:  
-🔗 **[capi3-d.vercel.app](https://capi3-d.vercel.app)**  
+🔗 **[andreruperto.github.io/Capi3D](https://andreruperto.github.io/Capi3D/)**  
 
 Recomenda-se utilizar navegadores atualizados, como **Google Chrome**, **Microsoft Edge**, **Firefox** ou **Opera**, para garantir o melhor desempenho.
 
