@@ -31,7 +31,7 @@ html, body {
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: #ffd9a0;
+    background: var(--fundo, #ffd9a0);
     color: var(--creme);
     font-family: var(--texto);
     font-size: 18px;
@@ -96,6 +96,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
     align-items: flex-start;
     gap: var(--e3);
 }
+
+.cenarios { display: flex; gap: var(--e1); }
+
+.cenario {
+    min-height: 44px;
+    padding: 6px 18px;
+    border: 2px solid rgb(255 244 223 / .55);
+    border-radius: 999px;
+    background: rgb(28 23 48 / .72);
+}
+
+.cenario:hover { border-color: var(--creme); }
+.cenario[aria-pressed="true"] { border-color: var(--ipe); background: var(--ipe); color: var(--tinta); font-weight: 700; }
 
 .trajes { display: flex; gap: var(--e2); margin-bottom: var(--e1); }
 
@@ -300,7 +313,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     .acoes { align-items: center; gap: var(--e1); }
     .trajes { width: 100%; justify-content: center; gap: 4px; }
     .traje { flex: 0 1 88px; min-width: 0; }
-    .traje img { width: 64px; height: 64px; }
+    .traje img { width: min(64px, 100%); height: auto; aspect-ratio: 1; }
     .botao { width: min(100%, 420px); }
     .botao-texto { margin-top: 6px; }
 }

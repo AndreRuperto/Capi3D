@@ -27,6 +27,14 @@ describe('Placar', () => {
         expect(placar.lerRecorde()).toBe(8);
     });
 
+    it('guarda o cenário e ignora um que não existe', async () => {
+        const placar = await abrir();
+        placar.salvarCenario('espaco');
+        expect(placar.lerCenario(['rio', 'espaco'], 'rio')).toBe('espaco');
+        placar.salvarCenario('marte');
+        expect(placar.lerCenario(['rio', 'espaco'], 'rio')).toBe('rio');
+    });
+
     it('ignora valor estragado no navegador', async () => {
         localStorage.setItem('capi3d_recorde', 'abc');
         localStorage.setItem('capi3d_traje', 'astronauta');

@@ -1,153 +1,72 @@
-# Capi3D 🐾 
+# Capi3D
 
-## 🎮 Descrição
+Jogo de corrida em 3D que roda no navegador: uma capivara corre por uma colina que não acaba e você desvia dos obstáculos, no computador ou no celular.
 
-**Capi3D** é um jogo desenvolvido no âmbito da disciplina de Computabilidade e Complexidade de Algoritmos no 6º Semestre do curso de Ciência da Computação na UDF. O jogo é uma experiência interativa 3D onde o jogador controla uma capivara 🦡 em um ambiente dinâmico, com árvores, obstáculos e desafios crescentes. Utilizando **Three.js** para renderização 3D e **Node.js** como servidor, o jogo oferece uma mecânica de movimentação fluida, colisões e animações em tempo real.
+**[Jogar agora](https://andreruperto.github.io/Capi3D/)**
 
-## 🧑‍🤝‍🧑 Participantes
+![Menu na beira do rio e partida desviando dos ipês-roxos](docs/visual/rio.webp)
 
-- 👩‍🏫 **Professora:** Kadidja Valéria  
-- 👤 **André Ruperto**  
-- 👤 **José Henrique**  
-- 👤 **Julio Augusto**  
-- 👤 **Miguel de Moraes**  
+![Menu na Lua com a capivara astronauta e partida desviando dos meteoritos](docs/visual/lua.webp)
 
-## 🚀 Tecnologias
+## O jogo
 
-- **JavaScript**
-- **Node.js**
-- **Three.js** (para renderização 3D)
-- **HTML5 & CSS3**
-- **Blender** (para criação de modelos 3D)
+- **Dois cenários:** a beira do rio, com ipês-roxos no caminho, e a Lua, com meteoritos e a Terra no céu.
+- **Cinco trajes:** natural, óculos, samurai, nobre e astronauta.
+- **Regra:** cada fileira tem dois obstáculos e deixa uma pista livre. Vá para ela ou pule por cima. Bateu, acabou.
+- **Pontos:** cada fileira vale 2 pontos. A corrida acelera aos poucos até os 1.100 pontos e a cor do céu muda no caminho.
+- **Recorde, traje e cenário** ficam guardados no seu navegador.
 
-## 📋 Pré-requisitos
-Para jogar **Capi3D**, você tem duas opções:
+| Ação | Teclado | Celular |
+|---|---|---|
+| Mudar de pista | ← → ou A e D | Arrastar para os lados |
+| Pular | ↑ ou W | Arrastar para cima |
+| Pausar | Espaço | Botão no canto da tela |
 
-### Acessar diretamente no navegador
+As teclas podem ser trocadas em "Como jogar".
 
-O jogo está disponível online e pode ser acessado em:  
-🔗 **[andreruperto.github.io/Capi3D](https://andreruperto.github.io/Capi3D/)**  
+## Como funciona
 
-Recomenda-se utilizar navegadores atualizados, como **Google Chrome**, **Microsoft Edge**, **Firefox** ou **Opera**, para garantir o melhor desempenho.
+- **O mundo gira, a capivara não anda.** A colina é uma esfera de raio 26 que roda embaixo dela, e os obstáculos são plantados na superfície, fora da vista.
+- **Obstáculos reaproveitados:** 70 peças ficam prontas e voltam para a fila quando saem da tela, sem criar objetos durante a partida.
+- **Colisão por distância** entre a capivara e cada obstáculo na pista. O custo cresce só com a quantidade deles na tela, O(n).
+- **Mesma velocidade em qualquer tela:** a partida avança em passos fixos de 1/60 de segundo, em monitor de 60 ou de 120 Hz.
+- **Qualidade automática:** se o aparelho não dá conta, o jogo baixa a resolução e tira a sombra.
+- **Cenário feito em código:** árvores, meteoritos, céu, rio e Terra são gerados na hora. Só as capivaras vêm de modelos do Blender.
 
-### Rodar localmente
+## Tecnologias
 
-Caso deseje rodar o jogo localmente para desenvolvimento ou testes, siga as etapas abaixo:
+JavaScript, Three.js, GLSL, Blender, Parcel, Vitest, ESLint e GitHub Actions, que testa e publica no GitHub Pages a cada merge.
 
-### 1. Instalação do Node.js
+## Rodar no seu computador
 
-- Se ainda não tiver o **Node.js** instalado, [baixe e instale o Node.js](https://nodejs.org/).
+Precisa do [Node.js](https://nodejs.org/).
 
-### 2. Clonar o Repositório
+```bash
+git clone https://github.com/AndreRuperto/Capi3D.git
+cd Capi3D
+npm install
+npm start
+```
 
-- Clone este repositório para sua máquina local:
-  ```bash
-  git clone https://github.com/AndreRuperto/Capi3D.git
-  ```
+O jogo abre em http://localhost:1234. Para conferir o código, `npm test` e `npm run lint`.
 
-### 3. Instalar as Dependências
+| Arquivo em `src/js` | O que faz |
+|---|---|
+| `main.js` | Partida, câmera, capivara e telas |
+| `cenario.js` | Céu, luz, chão e troca de cenário |
+| `espaco.js` | Peças da Lua, Terra e traje de astronauta |
+| `trees.js` | Obstáculos e o que fica em volta da trilha |
+| `controls.js` | Teclado e toque |
+| `qualidade.js` | Ajuste ao desempenho do aparelho |
+| `placar.js` | Recorde e escolhas guardadas |
 
-- No diretório do projeto, abra um terminal e execute:
-  ```bash
-  npm install
-  ```
+## Quem fez
 
-### 4. Instalar o Parcel (Bundler)
+Trabalho em grupo da disciplina de Computabilidade e Complexidade de Algoritmos, no 6º semestre de Ciência da Computação da UDF, com a professora Kadidja Valéria.
 
-- Para garantir que o bundler utilizado no projeto seja o mesmo, instale o Parcel:
-  ```bash
-  npm install parcel --save-dev
-  ```
-- Ou, para instalação global:
-  ```bash
-  npm install parcel -g
-  ```
+- [André Ruperto](https://github.com/AndreRuperto)
+- [José Henrique](https://github.com/jhenriquedsm)
+- [Julio Augusto](https://github.com/Julio-A-Tec)
+- [Miguel de Moraes](https://github.com/miguel-mb-cell)
 
-### 5. Rodar o Servidor
-
-- Para iniciar o servidor de desenvolvimento, execute:
-  ```bash
-  npm start
-  ```
-- O jogo estará disponível em: http://localhost:1234
-
-## ✅ Objetivos e Funcionalidades
-
-O objetivo do projeto foi criar um jogo 3D interativo com as seguintes funcionalidades:
-
-- **Ambiente 3D dinâmico**: Utilizando Three.js, foi criado um cenário esférico com árvores, obstáculos e animações.
-- **Movimentação fluida**: O jogador pode controlar a capivara, com movimentação e colisões precisas.
-- **Sistema de pontuação e desafios**: O jogo oferece um ciclo infinito de desafios, onde o jogador deve evitar obstáculos para continuar avançando.
-- **Gerenciamento de objetos (pooling)**: Para otimizar o desempenho, utilizamos um sistema de pool para gerenciar árvores e outros obstáculos.
-
-## 🔧 Estrutura do Código
-
-A estrutura do código foi organizada de forma modular, com separação clara de responsabilidades:
-
-- **index.html**: Contém a estrutura básica da página, incluindo os controles de interação com o usuário.
-- **styles.css**: Responsável pela estilização de elementos da interface do jogo, como menus e textos.
-- **main.js**: Arquivo principal que gerencia a lógica do jogo, como movimentação, animações e interações com objetos.
-- **trees.js**: Módulo para gerenciar as árvores e outros obstáculos, incluindo o uso do pooling para otimização.
-
-### Algumas funcionalidades importantes:
-
-- **Movimentação do jogador**: Utilizamos controles de teclado para movimentar a capivara pelo mapa 3D.
-- **Colisões**: A capivara interage com o cenário, detectando colisões com árvores e outros obstáculos.
-- **Gerenciamento de objetos**: O uso de pools ajuda a controlar a criação e destruição de objetos de forma eficiente, melhorando a performance.
-
-## ⚙️ Como Funciona
-
-- **Cenário 3D**: A cada nova partida, o jogo cria um mapa esférico com árvores e obstáculos distribuídos aleatoriamente.
-- **Sistema de Pontuação**: A pontuação é aumentada conforme o tempo que o jogador sobrevive no jogo, e novos obstáculos surgem com o aumento da dificuldade.
-- **Colisões e Desempenho**: O sistema de colisões foi otimizado para garantir um desempenho estável, mantendo uma taxa mínima de 30 FPS.
-
-## 🎯 Regras (Jogabilidade)
-
-- O objetivo do jogo é sobreviver o maior tempo possível enquanto desvia de obstáculos e coleta pontos.
-- A cada 2 pontos, novos obstáculos aparecem, aumentando a dificuldade.
-- Controles:
-  - **Setas ou W, A, S, D**: Movimentam a capivara entre as pistas.
-  - **Seta para Cima ou W**: Faz a capivara pular.
-- O jogo termina quando a capivara colide com um obstáculo.
-- O jogador pode pausar e reiniciar o jogo através dos botões na interface.
-
-## 🧮 Identificação da Complexidade do Jogo
-
-- **Colisão entre objetos:** A colisão é calculada utilizando a distância Euclidiana no espaço 3D. Para reduzir custos, apenas objetos visíveis são verificados, resultando em complexidade \( O(n) \), onde \( n \) é o número de obstáculos visíveis.
-- **Pooling de objetos:** Um sistema de reaproveitamento foi implementado para árvores e obstáculos, garantindo operações eficientes de \( O(1) \) para inserção e remoção, além de minimizar o uso de memória.
-- **Renderização 3D:** A performance foi otimizada com técnicas como frustum culling (não renderizar objetos fora do campo de visão) e redução de vértices em modelos 3D. Isso garante taxas de FPS acima de 30.
-- **Aumento de dificuldade:** A velocidade de rotação do cenário e a frequência de obstáculos aumentam gradualmente com base na pontuação do jogador, utilizando algoritmos simples de atualização com complexidade \( O(1) \).
-- **Gerenciamento de memória:** Objetos fora do campo de visão são reciclados ou removidos, mantendo o consumo de memória constante durante partidas longas.
-
-## 🛠️ Checklist de Desenvolvimento
-
-### Fase 1 - Análise
-- ✅ Problema claramente definido: Criar um jogo 3D interativo com obstáculos e movimentação fluida.
-- ✅ Compreensão dos desafios: Implementar o uso do Three.js e integração de modelos 3D.
-
-### Fase 2 - Planejamento
-- ✅ Objetivos bem definidos: Criar o cenário 3D, sistema de movimentação, e interação dinâmica com objetos.
-- ✅ Estratégia de resolução: Modularização do código, uso de pooling para otimização e tratamento de colisões.
-
-### Fase 3 - Desenho
-- ✅ Análise de complexidade: Redução de complexidade usando pooling para objetos e otimização de FPS.
-- ✅ Identificação de pontos críticos: Desempenho nas colisões e gerenciamento de objetos 3D.
-
-### Fase 4 - Programação e Testes
-- ✅ Código bem estruturado e organizado: Modularização e nomenclatura clara.
-- ✅ Testes realizados: Testamos colisões, desempenho e estabilidade do jogo em diferentes cenários.
-
-## 🐛 Problemas Conhecidos e Soluções
-
-- **Transparência nas árvores**: Corrigido o problema de transparência com `depthTest` e `side: THREE.DoubleSide`.
-- **Problemas de performance**: Ajustes no tamanho das texturas e otimização de modelos GLTF para garantir carregamento rápido.
-- **Ajuste do `rollingSpeed`**: Inicialmente, a velocidade de rotação do cenário aumentava linearmente com o score. Após testes, observou-se que valores muito altos prejudicavam a jogabilidade. O ideal foi limitar o aumento de velocidade após o score 1100, para evitar que o jogo se tornasse incontrolável. Implementamos um controle que ajusta a velocidade de forma gradual e estabiliza o `rollingSpeed` a partir de 0.0065.
-
-## 🔗 Links Úteis:
-- [Checklist](https://docs.google.com/document/d/1dh3IUMgBm_J0zIMXdWMLhEguWGZsk2lFLU_OWokvN2k/edit?tab=t.0)
-- [Etapas do Projeto](https://docs.google.com/document/d/1uS6eCDvQHK8LSWmvK19Y8bqnO69rYJUZKhcgDAzADCw/edit?tab=t.0)
-- [Funções Matemáticas](https://docs.google.com/document/d/1E3agRA7e9vr0D51-oS9ZfLN88J2ZkvLrjGHOqB7MacM/edit?tab=t.0)
-
-## 💡 Contribuições
-
-Contribuições são bem-vindas! Se você encontrar problemas ou tiver sugestões para melhorias, fique à vontade para abrir uma issue ou enviar um pull request.
+O visual atual, a Lua, o traje de astronauta e o controle por toque foram feitos depois da entrega, em dezembro de 2026.
