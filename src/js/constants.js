@@ -10,6 +10,7 @@ export const PATH_ANGLE_VALUES = [1.52, 1.57, 1.62];
 
 // Mundo
 export const WORLD_RADIUS = 26;
+export const PATH_HALF_WIDTH = 2.05;
 
 // Fisica
 export const HERO_BASE_Y = 2;
@@ -30,25 +31,16 @@ export const EXPLOSION_MIN_POWER = 1.005;
 export const EXPLOSION_DECAY = 0.001;
 
 // Camera
-export const CAMERA_FOV = 60;
 export const CAMERA_NEAR = 0.1;
 export const CAMERA_FAR = 1000;
-export const CAMERA_GAME_POSITION = { x: 0, y: 3, z: 6.5 };
 export const CAMERA_TRANSITION_DURATION = 2;
 
-// Esfera do terreno
-export const SPHERE_SIDES = 40;
-export const SPHERE_TIERS = 40;
-export const SPHERE_MAX_HEIGHT = 0.07;
-
 // Pool de arvores
-export const MAX_TREES_IN_POOL = 50;
-export const TREE_SIDES = 8;
-export const TREE_TIERS = 6;
-export const TREE_OUT_OF_VIEW_Z = 6;
+export const MAX_TREES_IN_POOL = 70;
+export const TREE_OUT_OF_VIEW_Z = 9;
 
-// Cores do ceu
-export const SKY_COLORS_HEX = [0x7EC8E3, 0xE8854A, 0x0A0A2E];
+// Cores do horizonte: fim de tarde, crepusculo e noite
+export const SKY_COLORS_HEX = [0xFFD9A0, 0xFF9C66, 0x3F5A88];
 export const SKY_TRANSITION_STEPS = 500;
 export const SKY_TRANSITION_START_SCORE = 100;
 
@@ -57,11 +49,10 @@ export const FOG_DENSITY = 0.018;
 
 // Nuvens
 export const CLOUD_COUNT = 12;
-export const CLOUD_SPHERE_RADIUS = 80;
 
 // Estrelas
 export const STAR_COUNT = 400;
-export const STAR_SPHERE_RADIUS = 200;
+export const STAR_SPHERE_RADIUS = 500;
 
 // Progressao de dificuldade
 export const DIFFICULTY_TIERS = [

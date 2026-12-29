@@ -1,122 +1,324 @@
-@import "tailwindcss";
+@import "npm:@fontsource/chango/400.css";
+@import "npm:@fontsource-variable/signika/index.css";
 
-body, html {
+/* Fim de tarde na beira do rio. O letreiro é o único lugar ousado:
+   letra gorda com sombra pintada, como nome de barco. */
+:root {
+    --creme: #fff4df;
+    --tinta: #2b1a12;
+    --noite: #1c1730;
+    --ipe: #ffc93d;
+    --ipe-forte: #ffdb7a;
+    --roxo: #a23c8c;
+    --barro: #7a4b2a;
+
+    --letreiro: "Chango", "Arial Black", sans-serif;
+    --texto: "Signika Variable", "Trebuchet MS", sans-serif;
+
+    --e1: 8px;
+    --e2: 12px;
+    --e3: 16px;
+    --e4: 24px;
+    --e5: 40px;
+    --borda: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body {
     margin: 0;
-    padding: 0;
-    overflow-x: hidden;
-}
-
-/* Estilo para os botões de acessórios */
-.row-acessorios button {
-    position: relative;
-    width: 64px;
-    height: 64px;
-    overflow: hidden;
-    transition: transform 0.3s ease;
-}
-
-.row-acessorios button:hover {
-    transform: scale(1.1);
-}
-
-.row-acessorios button::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
     height: 100%;
-    background-size: cover;
-    background-position: center;
+    overflow: hidden;
+    background: #ffd9a0;
+    color: var(--creme);
+    font-family: var(--texto);
+    font-size: 18px;
+    line-height: 1.45;
+}
+
+body > canvas {
+    position: fixed;
+    inset: 0;
+    display: block;
+    touch-action: none;
+}
+
+h1, h2, h3, p, ul { margin: 0; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+
+:focus-visible {
+    outline: 3px solid var(--creme);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--tinta);
+}
+
+.palco {
+    position: fixed;
+    inset: 0;
     z-index: 1;
-    transition: transform 0.3s ease-in-out;
+    pointer-events: none;
 }
 
-.row-acessorios .capivara::before {
-    background-image: url('../assets/iconeAvatares/iconeCapivaraPadrao.png');
+.painel button, .hud button, .falha { pointer-events: auto; }
+
+/* === Menu e fim de jogo === */
+
+.painel {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--e5);
+    padding: var(--e5) clamp(40px, 7vw, 120px);
+    background: linear-gradient(90deg, rgb(28 23 48 / .8), rgb(28 23 48 / .68) 26%, rgb(28 23 48 / .34) 44%, rgb(28 23 48 / .1) 60%, transparent 76%);
 }
 
-.oculos::before {
-    background-image: url('../assets/iconeAvatares/iconeCapivaraOculos.png');
+.letreiro {
+    font: 400 clamp(56px, 8.4vw, 132px)/1 var(--letreiro);
+    letter-spacing: -.02em;
+    text-shadow: .035em .035em 0 var(--roxo), .075em .075em 0 var(--tinta);
 }
 
-.samurai::before {
-    background-image: url('../assets/iconeAvatares/iconeCapivaraSamurai.png');
+.chamada {
+    max-width: 24ch;
+    margin-top: var(--e4);
+    font-size: 22px;
+    line-height: 1.35;
 }
 
-.aristocrata::before {
-    background-image: url('../assets/iconeAvatares/iconeCapivaraAristocrata.png');
+.acoes {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--e3);
 }
 
-.row-acessorios button:hover::before {
-    transform: scale(1.2);
+.trajes { display: flex; gap: var(--e2); margin-bottom: var(--e1); }
+
+.traje {
+    width: 84px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 15px;
+    line-height: 1.2;
 }
 
-/* Botão de pausa */
+.traje img {
+    display: block;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 6px;
+    border: 3px solid transparent;
+    border-radius: 50%;
+    background: #f4b680;
+    object-fit: cover;
+    transition: transform .18s ease-out;
+}
+
+.traje:hover img { transform: translateY(-3px); }
+.traje[aria-pressed="true"] { font-weight: 700; }
+.traje[aria-pressed="true"] img { border-color: var(--ipe); }
+.traje[aria-pressed="true"] span { border-bottom: 3px solid var(--ipe); }
+
+.botao {
+    min-width: 260px;
+    min-height: 60px;
+    padding: 12px 32px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ipe);
+    box-shadow: 0 5px 0 var(--barro);
+    color: var(--tinta);
+    font-size: 24px;
+    font-weight: 700;
+    transition: transform .12s ease-out, box-shadow .12s ease-out;
+}
+
+.botao:hover { background: var(--ipe-forte); }
+.botao:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--barro); }
+
+.botao-texto {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.fim-titulo { font-size: 28px; font-weight: 600; outline: none; box-shadow: none; }
+
+.junto { white-space: nowrap; }
+
+.pontos-finais { display: flex; align-items: baseline; gap: var(--e2); font: 400 clamp(72px, 10vw, 148px)/1 var(--letreiro); }
+.pontos-finais small { font: 500 24px/1 var(--texto); }
+
+.recorde { margin-top: var(--e2); font-size: 22px; }
+.recorde.novo { color: var(--ipe); font-weight: 700; }
+
+/* === Durante a partida === */
+
+.hud { visibility: hidden; }
+[data-tela="jogo"] .hud { visibility: visible; }
+
+.pontos {
+    position: absolute;
+    top: max(16px, env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    text-align: center;
+    font: 400 clamp(44px, 6vw, 68px)/1 var(--letreiro);
+    text-shadow: 0 3px 0 var(--tinta), 0 0 14px rgb(43 26 18 / .55);
+}
+
 #pause-button {
     position: absolute;
-    height: 35px;
-    aspect-ratio: 1;
-    top: 10px;
-    right: 10px;
-    background-image: url('../assets/icones/icons8-pausa-48.png');
-    background-size: cover;
-    background-position: center;
-    transition: background-image 0.3s ease;
-}
-#pause-button:hover {
-    cursor: pointer;
+    top: max(16px, env(safe-area-inset-top));
+    right: var(--borda);
+    width: 52px;
+    height: 52px;
+    border: 0;
+    border-radius: 14px;
+    background: rgb(28 23 48 / .72);
 }
 
-#pause-button.paused {
-    background-image: url('../assets/icones/icons8-reproduzir-48.png');
-}
-
-#pause-button.playing {
-    background-image: url('../assets/icones/icons8-pausa-48.png');
-}
-
-/* Contagem regressiva */
-#countdown {
+#pause-button::before {
+    content: "";
     position: absolute;
-    top: 50%;
+    inset: 15px 16px;
+    border: solid var(--creme);
+    border-width: 0 6px;
+}
+
+#pause-button.paused::before {
+    inset: 14px 13px 14px 18px;
+    border: 0;
+    background: var(--creme);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.dica {
+    position: absolute;
     left: 50%;
-    transform: translate(-50%, -50%);
-    font-size: 80px;
-    color: #ffffff;
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+    bottom: max(28px, env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100% - 40px);
+    padding: 10px 20px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    background: rgb(28 23 48 / .78);
+    text-align: center;
+    transition: opacity .4s;
 }
 
-#gameOverMenu h2 {
+.dica:empty { opacity: 0; }
+
+.falha {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    width: min(440px, calc(100% - 32px));
+    padding: 12px 20px;
+    transform: translateX(-50%);
+    border-radius: 14px;
+    background: var(--creme);
+    color: var(--tinta);
+    text-align: center;
+}
+
+.contagem {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font: 400 160px/1 var(--letreiro);
+    text-shadow: 0 6px 0 var(--tinta);
+}
+
+/* === Como jogar === */
+
+.ajuda {
+    width: min(520px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: var(--e4) clamp(20px, 5vw, 36px) 32px;
+    overflow: auto;
+    border: 0;
+    border-radius: 20px;
+    background: var(--creme);
+    color: var(--tinta);
+}
+
+.ajuda::backdrop { background: rgb(28 23 48 / .7); }
+.ajuda h2 { margin-bottom: var(--e1); font: 400 30px/1.2 var(--letreiro); }
+.ajuda h3 { margin: var(--e4) 0 4px; font-size: 20px; }
+.ajuda :focus-visible { outline-color: var(--roxo); box-shadow: none; }
+.ajuda .botao { width: 100%; margin-top: var(--e4); }
+
+.linha-tecla {
     display: flex;
-    justify-content: center;
-    width: 100%;
-    font-size: 40px !important;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    border-bottom: 1px solid rgb(43 26 18 / .16);
 }
 
-#gameMenu .card, #gameOverMenu .card{
-    color: #FFF;
-    background: rgb(97, 50, 22);
-    border: solid rgb(131, 52, 0) 2px;
+.tecla {
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: var(--e1);
+    padding: 0 12px;
+    border: 2px solid var(--barro);
+    border-radius: 10px;
+    background: #fff;
+    font-weight: 600;
 }
 
-#developers .btn {
-    color: #FFF;
+.tecla.esperando { background: var(--ipe); }
+
+.equipe { display: flex; flex-wrap: wrap; gap: 0 var(--e4); padding: 0; list-style: none; }
+.equipe a { display: inline-block; padding: 10px 0; color: #7d2a6b; }
+
+/* === Em pé: capivara em cima, controles ao alcance do polegar === */
+
+@media (max-aspect-ratio: 1/1) {
+    .painel {
+        justify-content: space-between;
+        gap: 0;
+        padding: max(36px, env(safe-area-inset-top)) var(--borda) max(16px, env(safe-area-inset-bottom));
+        background: linear-gradient(180deg, rgb(28 23 48 / .74), rgb(28 23 48 / .4) 24%, transparent 36%, transparent 54%, rgb(28 23 48 / .82) 74%);
+        text-align: center;
+    }
+
+    .letreiro { font-size: clamp(56px, 19vw, 120px); }
+    .chamada { max-width: none; margin-top: var(--e3); font-size: 19px; }
+    .pontos-finais { justify-content: center; }
+    .acoes { align-items: center; gap: var(--e1); }
+    .trajes { width: 100%; justify-content: center; gap: 4px; }
+    .traje { flex: 0 1 88px; min-width: 0; }
+    .traje img { width: 64px; height: 64px; }
+    .botao { width: min(100%, 420px); }
+    .botao-texto { margin-top: 6px; }
 }
 
-#developers .btn:hover {
-    background-color: #556B2F;
-    border-color: #FFF;
+/* Celular deitado */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+    .painel { gap: var(--e2); padding-block: var(--e2); }
+    .letreiro { font-size: 52px; }
+    .chamada { margin-top: var(--e1); font-size: 18px; }
+    .pontos-finais { font-size: 56px; }
+    .fim-titulo { font-size: 22px; }
+    .recorde { margin-top: 4px; font-size: 18px; }
+    .traje img { width: 52px; height: 52px; }
+    .acoes { gap: var(--e1); }
+    .trajes { margin-bottom: 0; }
+    .botao { min-height: 48px; padding-block: 6px; font-size: 20px; }
 }
 
-#startButton {
-    background-color: #556B2F;
-    color: #FFF;
-    border: none;
-    font-size: 18px;
-}
-
-#startButton:hover {
-    background-color: #33ff33;
-    color: rgb(97, 50, 22);
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
 }
