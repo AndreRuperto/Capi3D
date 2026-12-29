@@ -4,16 +4,18 @@ import capivaraPadraoModelUrl from 'url:../../assets/modelos3D/capivaraPadrao.gl
 import capivaraSamuraiModelUrl from 'url:../../assets/modelos3D/capivaraSamurai.glb';
 import capivaraOculosModelUrl from 'url:../../assets/modelos3D/capivaraOculos.glb';
 import capivaraAristocrataModelUrl from 'url:../../assets/modelos3D/capivaraAristocrata.glb';
+import iconeAstronauta from 'url:../../assets/trajes/astronauta.webp';
 import iconePadrao from 'url:../../assets/trajes/capivara.webp';
 import iconeOculos from 'url:../../assets/trajes/oculos.webp';
 import iconeSamurai from 'url:../../assets/trajes/samurai.webp';
 import iconeAristocrata from 'url:../../assets/trajes/aristocrata.webp';
 
-import { criarCenario, criarColina, definirHora, animarCenario, ligarSombra } from './cenario.js';
-import { createTreesPool, addWorldTrees, addPathTree, recolher, treesInPath } from './trees.js';
+import { criarCenario, criarColina, definirHora, animarCenario, ligarSombra, mudarCenario, posicionarTerra } from './cenario.js';
+import { equipamento } from './espaco.js';
+import { createTreesPool, addWorldTrees, addPathTree, recolher, treesInPath, vestirCenario } from './trees.js';
 import gameState from './gameState.js';
 import { criarAjuste, semPlacaDeVideo } from './qualidade.js';
-import { lerRecorde, registrarPartida, lerTraje, salvarTraje } from './placar.js';
+import { lerRecorde, registrarPartida, lerTraje, salvarTraje, lerCenario, salvarCenario } from './placar.js';
 import {
     initControls,
     enableControls,
@@ -70,9 +72,16 @@ const ACTION_LABELS = {
 
 const TRAJES = {
     capivara: { nome: 'Natural', modelo: capivaraPadraoModelUrl, icone: iconePadrao },
-    oculos: { nome: 'De óculos', modelo: capivaraOculosModelUrl, icone: iconeOculos },
+    oculos: { nome: 'Óculos', modelo: capivaraOculosModelUrl, icone: iconeOculos },
     samurai: { nome: 'Samurai', modelo: capivaraSamuraiModelUrl, icone: iconeSamurai },
     aristocrata: { nome: 'Nobre', modelo: capivaraAristocrataModelUrl, icone: iconeAristocrata },
+    // Mesmo modelo da capivara ao natural, com macacão, capacete e mochila por cima
+    astronauta: { nome: 'Astro', modelo: capivaraPadraoModelUrl, icone: iconeAstronauta },
+};
+
+const CENARIOS = {
+    rio: { nome: 'Beira do rio', chamada: 'Corra pela beira do rio e desvie dos', obstaculo: 'ipês-roxos', batida: 'Bateu no ipê!', petala: 0xd676bb },
+    espaco: { nome: 'Lua', chamada: 'Corra pela Lua e desvie dos', obstaculo: 'meteoritos', batida: 'Bateu no meteorito!', petala: 0xff8a3d },
 };
 
 const el = (id) => document.getElementById(id);
@@ -88,6 +97,7 @@ let acumulado = 0;
 let ultimoQuadro = performance.now();
 let petalas;
 let traje = lerTraje(Object.keys(TRAJES), 'capivara');
+let cenario = lerCenario(Object.keys(CENARIOS), 'rio');
 let pedidoDeTraje = 0;
 let cronometroDica;
 let cronometroContagem;
@@ -176,6 +186,8 @@ function atualizarCamera(delta) {
         avancoCamera = Math.min(1, avancoCamera + delta / duracao);
     }
     const t = THREE.MathUtils.smootherstep(avancoCamera, 0, 1);
+    // Troca no meio da volta, quando nenhum dos dois lados aparece
+    posicionarTerra(t > 0.5, window.innerWidth <= window.innerHeight);
     const { menu, jogo } = enquadramentos();
     const camera = gameState.camera;
 
@@ -206,8 +218,25 @@ function ajustarTamanho() {
 
 // === Capivara ===
 
+// Do pescoço para baixo: macacão branco com luvas, botas e cinto laranja, e a bandeira no peito
+const MACACAO = `
+    vec2 corpo = vec2(vPelo.x + 0.045, vPelo.y);
+    if (corpo.y < 0.92) {
+        vec3 tecido = vec3(0.86, 0.85, 0.82) * (0.94 + mancha * 0.1);
+        vec3 laranja = vec3(0.87, 0.19, 0.03);
+        if (abs(corpo.y + 0.42) < 0.07 || corpo.y < -1.0) tecido = laranja;
+        if (abs(corpo.x) > 0.96 && corpo.y < 0.16) tecido = laranja;
+        vec2 b = (corpo - vec2(0.0, 0.3)) / vec2(0.3, 0.21);
+        if (vPelo.z > 0.0 && max(abs(b.x), abs(b.y)) < 1.0) {
+            tecido = vec3(0.0, 0.3, 0.06);
+            if (abs(b.x) + abs(b.y) < 0.86) tecido = vec3(1.0, 0.68, 0.0);
+            if (length(b * vec2(0.3, 0.21)) < 0.085) tecido = vec3(0.01, 0.03, 0.25);
+        }
+        diffuseColor.rgb = tecido;
+    }`;
+
 // Troca o brilho de plástico por pelo: fosco e com riscos finos.
-function vestirDePelo(material) {
+function vestirDePelo(material, comMacacao) {
     const pelo = new THREE.MeshLambertMaterial({ color: 0xb0764a });
     pelo.name = material.name;
     pelo.onBeforeCompile = (shader) => {
@@ -229,17 +258,21 @@ function vestirDePelo(material) {
             .replace('#include <color_fragment>', `#include <color_fragment>
                 float risco = nPelo(vPelo * vec3(26.0, 5.0, 26.0));
                 float mancha = nPelo(vPelo * 1.6);
-                diffuseColor.rgb *= 0.74 + risco * 0.34 + mancha * 0.2;`);
+                diffuseColor.rgb *= 0.74 + risco * 0.34 + mancha * 0.2;
+                ${comMacacao ? MACACAO : ''}`);
     };
+    pelo.customProgramCacheKey = () => (comMacacao ? 'macacao' : 'pelo');
     return pelo;
 }
 
-function prepararModelo(modelo) {
+function prepararModelo(modelo, nome) {
+    const comMacacao = nome === 'astronauta';
+    if (comMacacao) modelo.add(equipamento());
     modelo.traverse((no) => {
         if (!no.isMesh) return;
-        no.castShadow = true;
+        no.castShadow = no.name !== 'vidro';
         no.frustumCulled = false;
-        if (no.material.name === 'Material.014') no.material = vestirDePelo(no.material);
+        if (no.material.name === 'Material.014') no.material = vestirDePelo(no.material, comMacacao);
         else if (no.material.name === 'Material.019') no.material.roughness = 0.7;
     });
 }
@@ -261,7 +294,7 @@ function carregarTraje(nome) {
         // O grupo guarda a posição do jogo; o modelo dentro dele desce até pisar no chão
         const capivara = new THREE.Group();
         capivara.add(gltf.scene);
-        prepararModelo(gltf.scene);
+        prepararModelo(gltf.scene, nome);
         capivara.scale.setScalar(0.2);
         capivara.position.set(gameState.currentLane, HERO_BASE_Y, HERO_Z);
         capivara.rotation.y = Math.PI;
@@ -310,6 +343,38 @@ function montarTrajes() {
             texto.textContent = dados.nome;
             botao.append(imagem, texto);
             botao.addEventListener('click', () => carregarTraje(nome));
+            lista.append(botao);
+        }
+    });
+}
+
+// === Cenário ===
+
+function escolherCenario(nome) {
+    cenario = nome;
+    salvarCenario(nome);
+    const { chamada, obstaculo, batida, petala } = CENARIOS[nome];
+    mudarCenario(nome);
+    vestirCenario(nome);
+    petalas.material.color.set(petala);
+    el('chamada').firstChild.data = `${chamada} `;
+    el('obstaculo').textContent = obstaculo;
+    el('fim-titulo').textContent = batida;
+    document.body.dataset.cenario = nome;
+    document.querySelectorAll('.cenario').forEach((botao) => {
+        botao.setAttribute('aria-pressed', String(botao.dataset.cenario === nome));
+    });
+}
+
+function montarCenarios() {
+    document.querySelectorAll('.cenarios').forEach((lista) => {
+        for (const [nome, dados] of Object.entries(CENARIOS)) {
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.className = 'cenario';
+            botao.dataset.cenario = nome;
+            botao.textContent = dados.nome;
+            botao.addEventListener('click', () => escolherCenario(nome));
             lista.append(botao);
         }
     });
@@ -607,6 +672,8 @@ function montarTeclas() {
 
 criarCena();
 montarTrajes();
+montarCenarios();
+escolherCenario(cenario);
 montarAjuda();
 initControls();
 carregarTraje(traje);

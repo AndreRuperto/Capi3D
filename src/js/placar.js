@@ -1,6 +1,7 @@
-// Recorde e traje ficam guardados no navegador de quem joga.
+// Recorde, traje e cenário ficam guardados no navegador de quem joga.
 const CHAVE_RECORDE = 'capi3d_recorde';
 const CHAVE_TRAJE = 'capi3d_traje';
+const CHAVE_CENARIO = 'capi3d_cenario';
 
 function ler(chave) {
     try {
@@ -32,9 +33,16 @@ export function registrarPartida(pontos) {
     return true;
 }
 
-export function lerTraje(validos, padrao) {
-    const salvo = ler(CHAVE_TRAJE);
+function lerEscolha(chave, validos, padrao) {
+    const salvo = ler(chave);
     return validos.includes(salvo) ? salvo : padrao;
+}
+
+export const lerTraje = (validos, padrao) => lerEscolha(CHAVE_TRAJE, validos, padrao);
+export const lerCenario = (validos, padrao) => lerEscolha(CHAVE_CENARIO, validos, padrao);
+
+export function salvarCenario(cenario) {
+    gravar(CHAVE_CENARIO, cenario);
 }
 
 export function salvarTraje(traje) {

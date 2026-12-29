@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { criarTerra } from './espaco.js';
 import {
     WORLD_RADIUS,
     PATH_HALF_WIDTH,
@@ -11,27 +12,39 @@ import {
 
 // Cenário: a colina onde a capivara corre, o rio em volta e a luz do dia.
 // A hora muda com a pontuação: fim de tarde, crepúsculo, noite e de volta.
+// O outro cenário é a Lua, onde muda a cor da nebulosa.
 
 const cor = (hex) => new THREE.Color(hex);
 
-const HORAS = [
-    { topo: cor(0x4f8fb3), meio: cor(0xf4b680), horizonte: cor(SKY_COLORS_HEX[0]), rio: cor(0x3f7f86), margem: cor(0x7d7a5c), luz: cor(0xffd6a3), forca: 2.7, ambiente: 1.25, sol: 1 },
-    { topo: cor(0x40336b), meio: cor(0xc75a7b), horizonte: cor(SKY_COLORS_HEX[1]), rio: cor(0x57476f), margem: cor(0x5a3b58), luz: cor(0xffa273), forca: 2.2, ambiente: 1.1, sol: 0.9 },
-    { topo: cor(0x0b1230), meio: cor(0x1f2f5e), horizonte: cor(SKY_COLORS_HEX[2]), rio: cor(0x14264a), margem: cor(0x1a2744), luz: cor(0xa9c0ff), forca: 1.7, ambiente: 1.0, sol: 0.35 },
-];
+const HORAS = {
+    rio: [
+        { topo: cor(0x4f8fb3), meio: cor(0xf4b680), horizonte: cor(SKY_COLORS_HEX[0]), rio: cor(0x3f7f86), margem: cor(0x7d7a5c), luz: cor(0xffd6a3), forca: 2.7, ambiente: 1.25, sol: 1 },
+        { topo: cor(0x40336b), meio: cor(0xc75a7b), horizonte: cor(SKY_COLORS_HEX[1]), rio: cor(0x57476f), margem: cor(0x5a3b58), luz: cor(0xffa273), forca: 2.2, ambiente: 1.1, sol: 0.9 },
+        { topo: cor(0x0b1230), meio: cor(0x1f2f5e), horizonte: cor(SKY_COLORS_HEX[2]), rio: cor(0x14264a), margem: cor(0x1a2744), luz: cor(0xa9c0ff), forca: 1.7, ambiente: 1.0, sol: 0.35 },
+    ],
+    espaco: [
+        { topo: cor(0x070617), meio: cor(0x1c1440), horizonte: cor(0x4d3f80), rio: cor(0x6f6892), margem: cor(0x33294f), luz: cor(0xfff0dd), forca: 2.7, ambiente: 1.15, sol: 1 },
+        { topo: cor(0x03101c), meio: cor(0x0b3247), horizonte: cor(0x2f7482), rio: cor(0x587c8b), margem: cor(0x1b4252), luz: cor(0xe6f6ff), forca: 2.5, ambiente: 1.1, sol: 0.9 },
+        { topo: cor(0x14051d), meio: cor(0x4c1646), horizonte: cor(0x9a4872), rio: cor(0x86607f), margem: cor(0x5a2850), luz: cor(0xffd9d0), forca: 2.5, ambiente: 1.1, sol: 0.9 },
+    ],
+};
+
+let cenario = 'rio';
 
 const DIRECAO_SOL = new THREE.Vector3(-0.2, 0.05, -1).normalize();
 const NIVEL_DO_RIO = -6;
+const HERO_Z = 5;
 
 const uniforms = {
-    topo: { value: HORAS[0].topo.clone() },
-    meio: { value: HORAS[0].meio.clone() },
-    horizonte: { value: HORAS[0].horizonte.clone() },
-    rio: { value: HORAS[0].rio.clone() },
-    margem: { value: HORAS[0].margem.clone() },
+    topo: { value: HORAS.rio[0].topo.clone() },
+    meio: { value: HORAS.rio[0].meio.clone() },
+    horizonte: { value: HORAS.rio[0].horizonte.clone() },
+    rio: { value: HORAS.rio[0].rio.clone() },
+    margem: { value: HORAS.rio[0].margem.clone() },
     sol: { value: 1 },
     direcaoSol: { value: DIRECAO_SOL },
     tempo: { value: 0 },
+    clarao: { value: new THREE.Color(1, 0.72, 0.38) },
 };
 
 let cena;
@@ -39,7 +52,11 @@ let luzSol;
 let luzAmbiente;
 let estrelas;
 let nuvens;
+let terra;
+let colina;
 const garcas = [];
+// O que só aparece em cada cenário
+const soDo = { rio: [], espaco: [] };
 
 export function criarCenario(scene) {
     cena = scene;
@@ -51,6 +68,12 @@ export function criarCenario(scene) {
     criarEstrelas();
     criarGarcas();
     criarLuzes();
+    criarPlanicie();
+    criarEstrelasBaixas();
+    terra = criarTerra();
+    cena.add(terra);
+    soDo.espaco.push(terra);
+    posicionarTerra(false);
 }
 
 function criarCeu() {
@@ -66,7 +89,7 @@ function criarCeu() {
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
             }`,
         fragmentShader: `
-            uniform vec3 topo, meio, horizonte, direcaoSol;
+            uniform vec3 topo, meio, horizonte, direcaoSol, clarao;
             uniform float sol;
             varying vec3 vDir;
             void main() {
@@ -75,7 +98,7 @@ function criarCeu() {
                 vec3 c = mix(horizonte, meio, smoothstep(0.0, 0.16, h));
                 c = mix(c, topo, smoothstep(0.1, 0.55, h));
                 float a = distance(d, direcaoSol);
-                c += vec3(1.0, 0.72, 0.38) * exp(-a * 5.0) * 0.35 * sol;
+                c += clarao * exp(-a * 5.0) * 0.35 * sol;
                 c = mix(c, vec3(1.0, 0.95, 0.8), (1.0 - smoothstep(0.085, 0.092, a)) * sol);
                 gl_FragColor = vec4(c, 1.0);
                 #include <colorspace_fragment>
@@ -128,6 +151,7 @@ function criarRio() {
     rio.position.y = NIVEL_DO_RIO;
     rio.renderOrder = 1;
     cena.add(rio);
+    soDo.rio.push(rio);
 }
 
 // Mata da outra margem: uma faixa recortada em volta de tudo.
@@ -193,6 +217,7 @@ function criarNuvens() {
         }
     }
     cena.add(nuvens);
+    soDo.rio.push(nuvens);
 }
 
 function criarEstrelas() {
@@ -211,6 +236,76 @@ function criarEstrelas() {
     cena.add(estrelas);
 }
 
+// Na Lua não há ar: as estrelas descem até o horizonte
+function criarEstrelasBaixas() {
+    const pontos = [];
+    for (let i = 0; i < STAR_COUNT * 2; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const altura = Math.pow(Math.random(), 1.5) * 0.7;
+        const r = Math.sqrt(1 - altura * altura);
+        pontos.push(Math.cos(a) * r * STAR_SPHERE_RADIUS, altura * STAR_SPHERE_RADIUS, Math.sin(a) * r * STAR_SPHERE_RADIUS);
+    }
+    const geometria = new THREE.BufferGeometry();
+    geometria.setAttribute('position', new THREE.Float32BufferAttribute(pontos, 3));
+    const baixas = new THREE.Points(geometria, new THREE.PointsMaterial({
+        color: 0xf3f0ff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0.85, fog: false, depthWrite: false,
+    }));
+    cena.add(baixas);
+    soDo.espaco.push(baixas);
+}
+
+// Planície lunar no lugar do rio, com crateras até o horizonte
+function criarPlanicie() {
+    const material = new THREE.ShaderMaterial({
+        fog: false,
+        uniforms,
+        vertexShader: `
+            varying vec3 vMundo;
+            void main() {
+                vec4 m = modelMatrix * vec4(position, 1.0);
+                vMundo = m.xyz;
+                gl_Position = projectionMatrix * viewMatrix * m;
+            }`,
+        fragmentShader: `
+            uniform vec3 rio, horizonte;
+            varying vec3 vMundo;
+            float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float cratera(vec2 p) {
+                vec2 i = floor(p);
+                vec2 d = fract(p) - (0.35 + 0.3 * vec2(h(i), h(i + 7.0)));
+                float r = 0.1 + 0.2 * h(i + 3.0);
+                float k = length(d) / r;
+                float lado = dot(d / max(length(d), 0.001), vec2(-0.8, -0.6));
+                float dentro = 1.0 - smoothstep(0.82, 1.0, k);
+                float borda = smoothstep(0.82, 1.0, k) - smoothstep(1.0, 1.35, k);
+                return dentro * (-0.2 - lado * 0.16) + borda * (0.1 + lado * 0.14);
+            }
+            void main() {
+                float dist = length(vMundo.xz);
+                vec3 c = rio * (1.0 + cratera(vMundo.xz / 26.0) + cratera(vMundo.xz / 11.0 + 5.3) * 0.6);
+                c = mix(c, horizonte, smoothstep(25.0, 230.0, dist) * 0.7);
+                gl_FragColor = vec4(c, 1.0);
+                #include <colorspace_fragment>
+            }`,
+    });
+    const planicie = new THREE.Mesh(new THREE.CircleGeometry(400, 48), material);
+    planicie.rotation.x = -Math.PI / 2;
+    planicie.position.y = NIVEL_DO_RIO;
+    planicie.renderOrder = 1;
+    cena.add(planicie);
+    soDo.espaco.push(planicie);
+}
+
+// A câmera do menu e a da partida olham para lados opostos: a Terra acompanha
+export function posicionarTerra(naPartida, emPe) {
+    if (naPartida) terra.position.set(84, 30, -300);
+    // Em pé ela fica ao lado do capacete, fora de trás do título
+    else if (emPe) terra.position.set(-74, 17, 300);
+    else terra.position.set(-74, 36, 300);
+    terra.lookAt(0, 3, HERO_Z);
+    terra.rotateZ(0.25);
+}
+
 // Garças voltando para a mata no fim do dia.
 function criarGarcas() {
     const material = new THREE.MeshBasicMaterial({ color: 0xfffaf0, side: THREE.DoubleSide, fog: false });
@@ -225,14 +320,15 @@ function criarGarcas() {
         garca.userData = { direita, esquerda, fase: i * 0.7, x: i * 3.4 - (i % 2) * 1.2, y: 5 + (i % 3) * 1.3 };
         garcas.push(garca);
         cena.add(garca);
+        soDo.rio.push(garca);
     }
 }
 
 function criarLuzes() {
-    luzAmbiente = new THREE.HemisphereLight(0xffe9cf, 0x6b6a34, HORAS[0].ambiente);
+    luzAmbiente = new THREE.HemisphereLight(0xffe9cf, 0x6b6a34, HORAS.rio[0].ambiente);
     cena.add(luzAmbiente);
 
-    luzSol = new THREE.DirectionalLight(HORAS[0].luz, HORAS[0].forca);
+    luzSol = new THREE.DirectionalLight(HORAS.rio[0].luz, HORAS.rio[0].forca);
     luzSol.position.set(-9, 11, -3);
     luzSol.target.position.set(0, 1, 1);
     luzSol.castShadow = true;
@@ -248,10 +344,26 @@ function criarLuzes() {
     cena.add(preenchimento);
 }
 
+export function mudarCenario(nome) {
+    cenario = nome;
+    for (const [lugar, objetos] of Object.entries(soDo)) {
+        for (const objeto of objetos) objeto.visible = lugar === nome;
+    }
+    const naLua = nome === 'espaco';
+    uniforms.clarao.value.set(...(naLua ? [0.62, 0.55, 0.95] : [1, 0.72, 0.38]));
+    luzAmbiente.color.set(naLua ? 0xd9d6ff : 0xffe9cf);
+    luzAmbiente.groundColor.set(naLua ? 0x4a4468 : 0x6b6a34);
+    cena.fog.density = naLua ? FOG_DENSITY * 0.7 : FOG_DENSITY;
+    colina.geometry.setAttribute('color', colina.userData.cores[nome]);
+    colina.userData.trilha.material.map = colina.userData.trilhas[nome];
+    definirHora(0, 0);
+}
+
 // Mistura a hora `de` com a hora seguinte; t vai de 0 a 1.
 export function definirHora(de, t) {
-    const a = HORAS[de % HORAS.length];
-    const b = HORAS[(de + 1) % HORAS.length];
+    const horas = HORAS[cenario];
+    const a = horas[de % horas.length];
+    const b = horas[(de + 1) % horas.length];
     for (const nome of ['topo', 'meio', 'horizonte', 'rio', 'margem']) {
         uniforms[nome].value.lerpColors(a[nome], b[nome], t);
     }
@@ -264,7 +376,7 @@ export function definirHora(de, t) {
     nuvens.material.emissive.copy(uniforms.meio.value);
 
     const NOITE = 2;
-    estrelas.material.opacity = de === NOITE ? 1 - t : (de + 1) % HORAS.length === NOITE ? t : 0;
+    estrelas.material.opacity = de === NOITE ? 1 - t : (de + 1) % horas.length === NOITE ? t : 0;
 }
 
 export function ligarSombra(ligada) {
@@ -303,39 +415,60 @@ export function criarColina() {
     }
     geometria.computeVertexNormals();
 
-    const tons = [cor(0x7d9440), cor(0x8ca046), cor(0x6f8a3b), cor(0xa3a750)];
-    const cores = [];
-    for (let i = 0; i < pos.count; i += 3) {
-        v.fromBufferAttribute(pos, i);
-        const n = (ruidoSuave(v.x * 0.5, v.y * 0.5, v.z * 0.5) + 1) * 1.5 + Math.random() * 0.9;
-        const c = tons[Math.min(3, Math.floor(n))];
-        for (let j = 0; j < 3; j++) cores.push(c.r, c.g, c.b);
-    }
-    geometria.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+    const tingir = (tons) => {
+        const cores = [];
+        for (let i = 0; i < pos.count; i += 3) {
+            v.fromBufferAttribute(pos, i);
+            const n = (ruidoSuave(v.x * 0.5, v.y * 0.5, v.z * 0.5) + 1) * 1.5 + Math.random() * 0.9;
+            const c = tons[Math.min(3, Math.floor(n))];
+            for (let j = 0; j < 3; j++) cores.push(c.r, c.g, c.b);
+        }
+        return new THREE.Float32BufferAttribute(cores, 3);
+    };
+    const cores = {
+        rio: tingir([cor(0x7d9440), cor(0x8ca046), cor(0x6f8a3b), cor(0xa3a750)]),
+        espaco: tingir([cor(0x827b99), cor(0x9089a6), cor(0x756e8c), cor(0xa29bb4)]),
+    };
+    geometria.setAttribute('color', cores.rio);
 
-    const colina = new THREE.Mesh(geometria, new THREE.MeshLambertMaterial({
+    colina = new THREE.Mesh(geometria, new THREE.MeshLambertMaterial({
         vertexColors: true, flatShading: true,
     }));
     colina.receiveShadow = true;
-    colina.add(criarTrilha(), criarCapim());
+    const trilhas = {
+        rio: texturaDaTrilha('#b8916a', ['#a67f5a', '#c5a07a', '#9b7350', '#d2b08c'], false),
+        espaco: texturaDaTrilha('#b7b1c6', ['#a59eb6', '#c6c0d3', '#978fab', '#d2cddd'], true),
+    };
+    const trilha = criarTrilha(trilhas.rio);
+    const capim = criarCapim();
+    soDo.rio.push(capim);
+    colina.userData = { cores, trilhas, trilha };
+    colina.add(trilha, capim);
     return colina;
 }
 
-function criarTrilha() {
+function texturaDaTrilha(base, tons, comRodas) {
     const lado = 512;
     const tela = document.createElement('canvas');
     tela.width = lado;
     tela.height = lado;
     const ctx = tela.getContext('2d');
-    ctx.fillStyle = '#b8916a';
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, lado, lado);
-    const tons = ['#a67f5a', '#c5a07a', '#9b7350', '#d2b08c'];
     for (let i = 0; i < 420; i++) {
         ctx.globalAlpha = 0.35;
         ctx.fillStyle = tons[i % tons.length];
         ctx.beginPath();
         ctx.ellipse(Math.random() * lado, Math.random() * lado, 6 + Math.random() * 26, 3 + Math.random() * 7, 0, 0, Math.PI * 2);
         ctx.fill();
+    }
+    // Marcas das rodas do jipe lunar
+    if (comRodas) {
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = '#857d9b';
+        for (const y of [168, 330]) {
+            for (let x = 0; x < lado; x += 32) ctx.fillRect(x, y, 18, 16);
+        }
     }
     // Borda irregular: apaga a terra nos dois lados
     ctx.globalAlpha = 1;
@@ -352,7 +485,10 @@ function criarTrilha() {
     textura.wrapS = THREE.RepeatWrapping;
     textura.repeat.set(34, 1);
     textura.anisotropy = 8;
+    return textura;
+}
 
+function criarTrilha(textura) {
     const meia = PATH_HALF_WIDTH / WORLD_RADIUS;
     const geometria = new THREE.SphereGeometry(WORLD_RADIUS + 0.02, 200, 4, 0, Math.PI * 2, Math.PI / 2 - meia, meia * 2);
     const trilha = new THREE.Mesh(geometria, new THREE.MeshLambertMaterial({ map: textura, alphaTest: 0.5 }));

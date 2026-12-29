@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
-    <meta name="description" content="Capi3D: corra com uma capivara na beira do rio e desvie dos ipês. Escolha o traje e jogue no navegador, no computador ou no celular.">
+    <meta name="description" content="Capi3D: corra com uma capivara na beira do rio ou na Lua. Escolha o traje e jogue no navegador, no computador ou no celular.">
     <meta name="author" content="Capi3D Team">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#4f8fb3">
@@ -15,9 +15,10 @@
         <section id="gameMenu" class="painel" aria-labelledby="titulo">
             <div class="abertura">
                 <h1 id="titulo" class="letreiro">Capi3D</h1>
-                <p class="chamada">Corra pela beira do rio e desvie dos <span class="junto">ipês-roxos</span>.</p>
+                <p id="chamada" class="chamada">Corra pela beira do rio e desvie dos <span id="obstaculo" class="junto">ipês-roxos</span>.</p>
             </div>
             <div class="acoes">
+                <div class="cenarios" role="group" aria-label="Cenário"></div>
                 <div class="trajes" role="group" aria-label="Traje da capivara"></div>
                 <button id="startButton" class="botao" type="button">Jogar</button>
                 <button class="botao-texto" type="button" data-abre="ajuda">Como jogar e créditos</button>
@@ -31,6 +32,7 @@
                 <p id="recorde" class="recorde"></p>
             </div>
             <div class="acoes">
+                <div class="cenarios" role="group" aria-label="Cenário"></div>
                 <div class="trajes" role="group" aria-label="Traje da capivara"></div>
                 <button id="restartButton" class="botao" type="button">Jogar de novo</button>
                 <button class="botao-texto" type="button" data-abre="ajuda">Como jogar e créditos</button>
@@ -52,7 +54,7 @@
 
     <dialog id="ajuda" class="ajuda" aria-labelledby="ajuda-titulo">
         <h2 id="ajuda-titulo">Como jogar</h2>
-        <p>Cada fileira de ipês deixa uma pista livre. Vá para ela ou pule por cima.</p>
+        <p>Cada fileira de obstáculos deixa uma pista livre. Vá para ela ou pule por cima.</p>
 
         <h3>No celular</h3>
         <p>Arraste o dedo para os lados para mudar de pista e para cima para pular.</p>
@@ -81,7 +83,7 @@
             "@context": "https://schema.org",
             "@type": "VideoGame",
             "name": "Capi3D",
-            "description": "Jogo de corrida em 3D: uma capivara desvia de ipês na beira do rio.",
+            "description": "Jogo de corrida em 3D: uma capivara desvia de ipês na beira do rio e de meteoritos na Lua.",
             "author": {
                 "@type": "Organization",
                 "name": "Capi3D Team"
